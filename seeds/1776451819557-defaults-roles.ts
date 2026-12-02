@@ -25,6 +25,12 @@ export class DefaultsRoles1776451819557 implements Seeder {
         description: 'Usuario del sistema',
         isActive: true,
       },
+      {
+        id: RoleEnum.LEGAL_REPRESENTATIVE,
+        name: 'Representante legal',
+        description: 'Representante autorizado para aceptar designaciones SST',
+        isActive: true,
+      },
     ];
 
     for (const role of roles) {

@@ -8,6 +8,7 @@ export class DefaultsRolesPermissions1776551143080 implements Seeder {
   public async run(dataSource: DataSource): Promise<void> {
     const roleSuperAdmin = '0b09d0db-faac-4e6b-96f1-bcf702b136dc';
     const roleCompanyAdmin = '55c2cd14-fa96-464b-a2c9-d2e193cda5cc';
+    const roleLegalRepresentative = '591f92ff-1783-4e71-894f-df78e56972e5';
 
     const permissions: Partial<RolePermission>[] = [
       {
@@ -150,6 +151,16 @@ export class DefaultsRolesPermissions1776551143080 implements Seeder {
         id: '42004ae6-6b8e-49d6-91a5-835b827e7b04',
         roleId: roleCompanyAdmin,
         permissionId: 'c82ef239-8d96-47fa-864f-9851209b4302',
+      },
+      {
+        id: '49cd5da2-cb70-4d0c-b88f-a1f100e44941',
+        roleId: roleLegalRepresentative,
+        permissionId: 'c82ef239-8d96-47fa-864f-9851209b4301',
+      },
+      {
+        id: '9761cd77-8744-4292-90bc-ab55dfe870e5',
+        roleId: roleLegalRepresentative,
+        permissionId: 'a65d0b61-d848-49f5-96fb-2ed3ec5c3ba7',
       },
     ];
 

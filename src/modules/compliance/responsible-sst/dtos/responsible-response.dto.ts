@@ -1,5 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { EducationLevel, EvidenceType } from '../types/responsible-sst.types';
+import {
+  DesignationStateDto,
+  LegalRepresentativeDto,
+} from '../../legal-representative/dtos/legal-representative-response.dto';
 
 export class ResponsibleProfileDto {
   @ApiProperty({ format: 'uuid' })
@@ -106,6 +110,12 @@ export class ResponsibleOverviewDto {
 
   @ApiProperty({ type: ResponsibleEvaluationDto })
   evaluation!: ResponsibleEvaluationDto;
+
+  @ApiPropertyOptional({ type: LegalRepresentativeDto, nullable: true })
+  legal_representative!: LegalRepresentativeDto | null;
+
+  @ApiProperty({ type: DesignationStateDto })
+  designation!: DesignationStateDto;
 }
 
 export class ResponsibleOverviewApiResponseDto {

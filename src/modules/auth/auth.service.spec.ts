@@ -14,6 +14,7 @@ describe('AuthService', () => {
     password: 'hash',
     firstName: 'Laura',
     lastName: 'Gomez',
+    isActive: true,
     role: {
       id: '591f92ff-1783-4e71-894f-df78e56972e5',
       name: 'Representante legal',
@@ -59,5 +60,12 @@ describe('AuthService', () => {
 
     expect(usersService.findOneById).toHaveBeenCalledWith(user.id);
     expect(result.id).toBe(user.id);
+  });
+
+  it('does not issue tokens for accounts pending activation', async () => {
+    usersService.findOneByEmail.mockResolvedValue({ ...user, isActive: false });
+
+    await expect(service.signIn(user.email, 'secret')).rejects.toBeDefined();
+    expect(jwtService.signAsync).not.toHaveBeenCalled();
   });
 });

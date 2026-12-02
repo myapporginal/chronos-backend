@@ -21,6 +21,7 @@ export class AuthService {
   async signIn(email: string, password: string) {
     const user = await this.usersService.findOneByEmail(email);
     if (!user) throw new UnauthorizedException();
+    if (!user.isActive) throw new UnauthorizedException();
 
     const { password: hashedPassword, ...result } = user;
     const isMatch = await bcrypt.compare(password, hashedPassword);

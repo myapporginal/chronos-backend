@@ -11,6 +11,7 @@ import { SstResponsible } from './entities/sst-responsible.entity';
 import { ResponsibleProfileEvaluatorService } from './services/responsible-profile-evaluator.service';
 import { EvidenceType } from './types/responsible-sst.types';
 import { PrivateStoragePort } from '../storage/private-storage.port';
+import { DesignationService } from '../legal-representative/designation.service';
 
 export interface UploadedEvidenceFile {
   originalname: string;
@@ -51,6 +52,27 @@ export interface ResponsibleOverview {
     can_design_phase_one: boolean | null;
     validation_scope: string;
   };
+  legal_representative: {
+    id: string;
+    first_name: string;
+    last_name: string;
+    email: string;
+    document_type: string;
+    document_number: string;
+    job_title: string;
+    access_status: string;
+  } | null;
+  designation: {
+    status: string;
+    can_accept: boolean;
+    acceptance: {
+      id: string;
+      accepted_at: Date;
+      accepted_by: string;
+      is_current: boolean;
+    } | null;
+    letter_available: boolean;
+  };
 }
 
 @Injectable()
@@ -64,9 +86,13 @@ export class ResponsibleSstService {
     private readonly applicabilityService: ApplicabilityService,
     private readonly evaluator: ResponsibleProfileEvaluatorService,
     private readonly storage: PrivateStoragePort,
+    private readonly designationService: DesignationService,
   ) {}
 
-  async getOverview(companyId: string): Promise<ResponsibleOverview> {
+  async getOverview(
+    companyId: string,
+    userId?: string,
+  ): Promise<ResponsibleOverview> {
     const [company, profile, evidence] = await Promise.all([
       this.companiesService.findById(companyId),
       this.responsibleRepository.findOne({ where: { companyId } }),
@@ -79,9 +105,20 @@ export class ResponsibleSstService {
       company.employeeCount,
       company.riskClass,
     );
+    const designationState = await this.designationService.getState(
+      companyId,
+      profile,
+      userId,
+    );
     const currentEvidenceTypes = evidence
       .filter((item) => item.isCurrent)
       .map((item) => item.evidenceType);
+    if (
+      designationState.designation.status === 'accepted' &&
+      !currentEvidenceTypes.includes(EvidenceType.DESIGNATION)
+    ) {
+      currentEvidenceTypes.push(EvidenceType.DESIGNATION);
+    }
     const evaluation = this.evaluator.evaluate(
       profile,
       currentEvidenceTypes,
@@ -122,6 +159,8 @@ export class ResponsibleSstService {
         can_design_phase_one: evaluation.canDesignPhaseOne,
         validation_scope: evaluation.validationScope,
       },
+      legal_representative: designationState.representative,
+      designation: designationState.designation,
     };
   }
 
@@ -142,7 +181,7 @@ export class ResponsibleSstService {
     });
     await this.responsibleRepository.save(profile);
 
-    return this.getOverview(companyId);
+    return this.getOverview(companyId, userId);
   }
 
   async uploadEvidence(
@@ -191,7 +230,7 @@ export class ResponsibleSstService {
       throw error;
     }
 
-    return this.getOverview(companyId);
+    return this.getOverview(companyId, userId);
   }
 
   async downloadEvidence(

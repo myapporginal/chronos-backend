@@ -84,6 +84,12 @@ export class DefaultsPermissions1776550801422 implements Seeder {
         description:
           'Guardar la gestión de estándares y evidencias de la empresa',
       },
+      {
+        id: 'a65d0b61-d848-49f5-96fb-2ed3ec5c3ba7',
+        name: 'accept:sst-designation:own-company',
+        description:
+          'Aceptar la designación del responsable SST como representante legal',
+      },
     ];
 
     for (const permission of permissions) {

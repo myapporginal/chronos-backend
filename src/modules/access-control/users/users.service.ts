@@ -32,6 +32,7 @@ export class UsersService extends BaseCrudService<User> {
         lastName: true,
         companyId: true,
         password: true,
+        isActive: true,
         role: {
           id: true,
           name: true,

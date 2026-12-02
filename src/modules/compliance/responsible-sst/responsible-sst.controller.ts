@@ -85,7 +85,7 @@ export class ResponsibleSstController {
 
     return {
       detail: 'Responsable del SG-SST obtenido correctamente.',
-      data: await this.service.getOverview(req.tenantId),
+      data: await this.service.getOverview(req.tenantId, req.user.sub),
     };
   }
 
