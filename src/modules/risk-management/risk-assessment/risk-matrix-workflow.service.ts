@@ -6,8 +6,11 @@ import { Company } from '@modules/organization-structure/companies/companies.ent
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomUUID } from 'node:crypto';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, IsNull, Repository } from 'typeorm';
 import { ApproveRiskMatrixDto } from './dtos/risk-matrix-workflow.dto';
+import { RiskMatrixArlEvidence } from './entities/risk-matrix-arl-evidence.entity';
+import { RiskMatrixParticipant } from './entities/risk-matrix-participant.entity';
+import { RiskMatrixReviewTrigger } from './entities/risk-matrix-review-trigger.entity';
 import { RiskMatrixVersion } from './entities/risk-matrix-version.entity';
 import { RiskMatrix } from './entities/risk-matrix.entity';
 import { RiskAssessment } from './risk-assessment.entity';
@@ -48,29 +51,38 @@ export class RiskMatrixWorkflowService {
   async mutateDraft<T>(
     companyId: string,
     userId: string,
-    mutation: (manager: EntityManager) => Promise<T>,
+    mutation: (manager: EntityManager, matrix: RiskMatrix) => Promise<T>,
   ): Promise<T> {
     return this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(RiskMatrix);
-      let matrix = await repository.findOne({
-        where: { companyId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!matrix) {
-        matrix = repository.create({
-          id: randomUUID(),
-          companyId,
-          currentVersion: 1,
-          status: 'draft',
-          updatedBy: userId,
-        });
-      } else {
-        Object.assign(matrix, getDraftAfterChange(matrix));
-        matrix.updatedBy = userId;
-      }
+      const matrix = await this.ensureMatrix(manager, companyId, userId);
+      Object.assign(matrix, getDraftAfterChange(matrix));
+      matrix.updatedBy = userId;
       await repository.save(matrix);
-      return mutation(manager);
+      return mutation(manager, matrix);
     });
+  }
+
+  async ensureMatrix(
+    manager: EntityManager,
+    companyId: string,
+    userId: string,
+  ): Promise<RiskMatrix> {
+    const repository = manager.getRepository(RiskMatrix);
+    const existing = await repository.findOne({
+      where: { companyId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (existing) return existing;
+    return repository.save(
+      repository.create({
+        id: randomUUID(),
+        companyId,
+        currentVersion: 1,
+        status: 'draft',
+        updatedBy: userId,
+      }),
+    );
   }
 
   async getOverview(companyId: string) {
@@ -146,7 +158,14 @@ export class RiskMatrixWorkflowService {
         );
       }
 
-      const [assessments, responsible, company] = await Promise.all([
+      const [
+        assessments,
+        responsible,
+        company,
+        arlEvidence,
+        participants,
+        reviewTriggers,
+      ] = await Promise.all([
         manager.getRepository(RiskAssessment).find({
           where: { companyId },
           relations: {
@@ -160,6 +179,25 @@ export class RiskMatrixWorkflowService {
         }),
         manager.getRepository(SstResponsible).findOne({ where: { companyId } }),
         manager.getRepository(Company).findOneByOrFail({ id: companyId }),
+        manager.getRepository(RiskMatrixArlEvidence).find({
+          where: {
+            matrixId: matrix.id,
+            matrixVersion: matrix.currentVersion,
+            isCurrent: true,
+          },
+          order: { fileVersion: 'ASC' },
+        }),
+        manager.getRepository(RiskMatrixParticipant).find({
+          where: {
+            matrixId: matrix.id,
+            matrixVersion: matrix.currentVersion,
+          },
+          order: { participatedAt: 'ASC', createdAt: 'ASC' },
+        }),
+        manager.getRepository(RiskMatrixReviewTrigger).find({
+          where: { matrixId: matrix.id, resolvedAt: IsNull() },
+          order: { detectedAt: 'ASC', createdAt: 'ASC' },
+        }),
       ]);
       const blockers = getApprovalBlockers({
         status: matrix.status,
@@ -182,6 +220,9 @@ export class RiskMatrixWorkflowService {
         userId,
         approvedAt,
         note,
+        arlEvidence,
+        participants,
+        reviewTriggers,
       );
       await manager.getRepository(RiskMatrixVersion).save(
         manager.getRepository(RiskMatrixVersion).create({
@@ -205,6 +246,15 @@ export class RiskMatrixWorkflowService {
       matrix.status = 'approved';
       matrix.updatedBy = userId;
       await matrices.save(matrix);
+      if (reviewTriggers.length) {
+        await manager.getRepository(RiskMatrixReviewTrigger).update(
+          { id: In(reviewTriggers.map(({ id }) => id)) },
+          {
+            resolvedAt: approvedAt,
+            resolvedByVersion: matrix.currentVersion,
+          },
+        );
+      }
     });
     return this.getOverview(companyId);
   }
@@ -217,6 +267,9 @@ export class RiskMatrixWorkflowService {
     approvedBy: string,
     approvedAt: Date,
     note: string | null,
+    arlEvidence: RiskMatrixArlEvidence[],
+    participants: RiskMatrixParticipant[],
+    reviewTriggers: RiskMatrixReviewTrigger[],
   ): Record<string, unknown> {
     return {
       company: { id: company.id, name: company.name, nit: company.nit },
@@ -237,6 +290,26 @@ export class RiskMatrixWorkflowService {
         declaration_text: RISK_MATRIX_DECLARATION,
         note,
       },
+      arl_evidence: arlEvidence.map((evidence) => ({
+        id: evidence.id,
+        original_name: evidence.originalName,
+        file_version: evidence.fileVersion,
+        visit_date: evidence.visitDate,
+        uploaded_at: evidence.createdAt,
+      })),
+      participation: participants.map((participant) => ({
+        id: participant.id,
+        participant_name: participant.participantName,
+        role: participant.role,
+        participated_at: participant.participatedAt,
+        contribution: participant.contribution,
+      })),
+      review_triggers: reviewTriggers.map((trigger) => ({
+        id: trigger.id,
+        type: trigger.type,
+        description: trigger.description,
+        detected_at: trigger.detectedAt,
+      })),
       assessments: assessments.map((assessment) => ({
         id: assessment.id,
         work_center: assessment.workCenter?.name ?? null,
