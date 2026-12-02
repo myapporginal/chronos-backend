@@ -20,7 +20,7 @@ import { CompaniesModule } from '@modules/organization-structure/companies/compa
       useFactory: (appConfigService: AppConfigService) => ({
         global: true,
         secret: appConfigService.jwtSecret(),
-        signOptions: { expiresIn: parseInt(appConfigService.jwtExpiresIn()) },
+        signOptions: { expiresIn: appConfigService.jwtExpiresIn() },
       }),
       inject: [AppConfigService],
     }),

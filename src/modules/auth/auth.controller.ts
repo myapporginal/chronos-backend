@@ -17,7 +17,20 @@ import { RegisterDto } from './dtos/register.dto';
 import { Company } from '@modules/organization-structure/companies/companies.entity';
 import { plainToInstance } from 'class-transformer';
 import { User } from '@modules/access-control/users/user.entity';
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiUnauthorizedResponse,
+  ApiUnprocessableEntityResponse,
+} from '@nestjs/swagger';
+import {
+  LoginApiResponseDto,
+  MeApiResponseDto,
+} from './dtos/auth-response.dto';
 
+@ApiTags('Autenticación')
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
@@ -25,6 +38,14 @@ export class AuthController {
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @PublicRoute()
+  @ApiOperation({ summary: 'Iniciar sesión con correo y contraseña' })
+  @ApiOkResponse({ type: LoginApiResponseDto })
+  @ApiUnauthorizedResponse({
+    description: 'Credenciales incorrectas o cuenta inactiva',
+  })
+  @ApiUnprocessableEntityResponse({
+    description: 'Correo o contraseña con formato inválido',
+  })
   async login(@Body() { email, password }: LoginDto) {
     return await this.authService.signIn(email, password);
   }
@@ -47,6 +68,10 @@ export class AuthController {
   }
 
   @Get('me')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Obtener el perfil de la sesión actual' })
+  @ApiOkResponse({ type: MeApiResponseDto })
+  @ApiUnauthorizedResponse({ description: 'Token ausente, inválido o vencido' })
   async me(
     @Request() req: tenantPermissionsGuard.RequestWithUser,
   ): Promise<ServicePayload<MeDto>> {
