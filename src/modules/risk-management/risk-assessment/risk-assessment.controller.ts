@@ -33,13 +33,22 @@ import {
   RiskAssessmentResponseDto,
   RiskAssessmentSavedApiResponseDto,
 } from './dtos/risk-assessment-response.dto';
+import {
+  ApproveRiskMatrixDto,
+  RiskMatrixWorkflowApiResponseDto,
+  RiskMatrixWorkflowDto,
+} from './dtos/risk-matrix-workflow.dto';
 import { RiskAssessmentService } from './risk-assessment.service';
+import { RiskMatrixWorkflowService } from './risk-matrix-workflow.service';
 
 @Controller({ path: 'assessments', version: '1' })
 @ApiTags('Gestión del riesgo - Matriz de peligros')
 @ApiBearerAuth()
 export class RiskAssessmentController {
-  constructor(private readonly service: RiskAssessmentService) {}
+  constructor(
+    private readonly service: RiskAssessmentService,
+    private readonly workflowService: RiskMatrixWorkflowService,
+  ) {}
 
   @Get()
   @RequirePermissions('view:risk-assessment:own-company')
@@ -66,6 +75,38 @@ export class RiskAssessmentController {
     return {
       detail: 'Catálogos de la matriz obtenidos correctamente.',
       data: await this.service.getCatalog(req.tenantId),
+    };
+  }
+
+  @Get('workflow')
+  @RequirePermissions('view:risk-assessment:own-company')
+  @ApiOperation({ summary: 'Consultar estado e historial de la matriz' })
+  @ApiOkResponse({ type: RiskMatrixWorkflowApiResponseDto })
+  async getWorkflow(
+    @Request() req: RequestWithUser,
+  ): Promise<ServicePayload<RiskMatrixWorkflowDto>> {
+    if (!req.tenantId) throw new UnauthorizedException();
+    return {
+      detail: 'Estado de la matriz obtenido correctamente.',
+      data: await this.workflowService.getOverview(req.tenantId),
+    };
+  }
+
+  @Post('approve')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('approve:risk-assessment:own-company')
+  @ApiOperation({
+    summary: 'Aprobar y congelar la versión actual de la matriz',
+  })
+  @ApiOkResponse({ type: RiskMatrixWorkflowApiResponseDto })
+  async approve(
+    @Body() dto: ApproveRiskMatrixDto,
+    @Request() req: RequestWithUser,
+  ): Promise<ServicePayload<RiskMatrixWorkflowDto>> {
+    if (!req.tenantId) throw new UnauthorizedException();
+    return {
+      detail: 'Versión de la matriz aprobada y conservada correctamente.',
+      data: await this.workflowService.approve(req.tenantId, req.user.sub, dto),
     };
   }
 
@@ -103,7 +144,12 @@ export class RiskAssessmentController {
     if (!req.tenantId) throw new UnauthorizedException();
     return {
       detail: 'Valoración de riesgo actualizada correctamente.',
-      data: await this.service.updateForTenant(assessmentId, dto, req.tenantId),
+      data: await this.service.updateForTenant(
+        assessmentId,
+        dto,
+        req.tenantId,
+        req.user.sub,
+      ),
     };
   }
 }

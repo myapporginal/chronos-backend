@@ -9,6 +9,10 @@ import {
   RiskAssessmentListApiResponseDto,
   RiskAssessmentSavedApiResponseDto,
 } from './dtos/risk-assessment-response.dto';
+import {
+  ApproveRiskMatrixDto,
+  RiskMatrixWorkflowApiResponseDto,
+} from './dtos/risk-matrix-workflow.dto';
 
 describe('risk assessment OpenAPI schemas', () => {
   it('documents the unified matrix contract without circular references', () => {
@@ -23,6 +27,8 @@ describe('risk assessment OpenAPI schemas', () => {
       factory.exploreModelSchema(RiskAssessmentListApiResponseDto, schemas);
       factory.exploreModelSchema(RiskAssessmentSavedApiResponseDto, schemas);
       factory.exploreModelSchema(RiskAssessmentCatalogApiResponseDto, schemas);
+      factory.exploreModelSchema(ApproveRiskMatrixDto, schemas);
+      factory.exploreModelSchema(RiskMatrixWorkflowApiResponseDto, schemas);
     }).not.toThrow();
 
     expect(schemas['RiskAssessmentResponseDto']?.properties).toEqual(
@@ -30,6 +36,13 @@ describe('risk assessment OpenAPI schemas', () => {
         intervention_level: expect.any(Object),
         acceptability: expect.any(Object),
         review_overdue: expect.any(Object),
+      }),
+    );
+    expect(schemas['RiskMatrixWorkflowDto']?.properties).toEqual(
+      expect.objectContaining({
+        current_version: expect.any(Object),
+        can_approve: expect.any(Object),
+        versions: expect.any(Object),
       }),
     );
   });

@@ -18,6 +18,7 @@ import {
   RiskAssessmentResponseDto,
 } from './dtos/risk-assessment-response.dto';
 import { RiskAssessment } from './risk-assessment.entity';
+import { RiskMatrixWorkflowService } from './risk-matrix-workflow.service';
 import { evaluateRisk } from './services/risk-assessment-evaluator';
 
 type RiskAssessmentWithRelations = RiskAssessment & {
@@ -41,6 +42,7 @@ export class RiskAssessmentService {
     private readonly positionRepository: Repository<Position>,
     @InjectRepository(Hazard)
     private readonly hazardRepository: Repository<Hazard>,
+    private readonly workflowService: RiskMatrixWorkflowService,
   ) {}
 
   async findAllForTenant(query: RiskAssessmentQueryDto, tenantId: string) {
@@ -168,7 +170,9 @@ export class RiskAssessmentService {
     entity.companyId = tenantId;
     entity.responsibleId = userId;
     this.applyDto(entity, dto);
-    await this.repository.save(entity);
+    await this.workflowService.mutateDraft(tenantId, userId, async (manager) =>
+      manager.getRepository(RiskAssessment).save(entity),
+    );
     return this.findResponseById(id, tenantId);
   }
 
@@ -176,6 +180,7 @@ export class RiskAssessmentService {
     id: string,
     dto: CreateOrUpdateRiskAssessmentDto,
     tenantId: string,
+    userId: string,
   ): Promise<RiskAssessmentResponseDto> {
     const entity = await this.repository.findOne({
       where: { id, companyId: tenantId },
@@ -184,7 +189,9 @@ export class RiskAssessmentService {
 
     await this.validateReferences(dto, tenantId);
     this.applyDto(entity, dto);
-    await this.repository.save(entity);
+    await this.workflowService.mutateDraft(tenantId, userId, async (manager) =>
+      manager.getRepository(RiskAssessment).save(entity),
+    );
     return this.findResponseById(id, tenantId);
   }
 

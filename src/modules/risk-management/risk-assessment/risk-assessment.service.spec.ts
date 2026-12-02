@@ -11,12 +11,14 @@ describe('RiskAssessmentService', () => {
   const workAreaRepository = { findOne: jest.fn() };
   const positionRepository = { findOne: jest.fn() };
   const hazardRepository = { findOne: jest.fn() };
+  const workflowService = { mutateDraft: jest.fn() };
   const service = new RiskAssessmentService(
     assessmentRepository as never,
     workCenterRepository as never,
     workAreaRepository as never,
     positionRepository as never,
     hazardRepository as never,
+    workflowService as never,
   );
 
   const dto: CreateOrUpdateRiskAssessmentDto = {
@@ -47,6 +49,7 @@ describe('RiskAssessmentService', () => {
         '77b7aa30-6bd8-42e1-b72b-f8e851398956',
         dto,
         'tenant-a',
+        'user-a',
       ),
     ).rejects.toBeDefined();
     expect(assessmentRepository.save).not.toHaveBeenCalled();

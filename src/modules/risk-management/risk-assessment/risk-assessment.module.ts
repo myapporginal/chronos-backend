@@ -8,6 +8,10 @@ import { WorkCenter } from '@modules/organization-structure/work-centers/work-ce
 import { WorkArea } from '@modules/organization-structure/work-areas/work-area.entity';
 import { Position } from '@modules/organization-structure/positions/position.entity';
 import { Hazard } from '../hazards/hazard.entity';
+import { SstResponsible } from '@modules/compliance/responsible-sst/entities/sst-responsible.entity';
+import { RiskMatrix } from './entities/risk-matrix.entity';
+import { RiskMatrixVersion } from './entities/risk-matrix-version.entity';
+import { RiskMatrixWorkflowService } from './risk-matrix-workflow.service';
 
 @Module({
   imports: [
@@ -18,9 +22,12 @@ import { Hazard } from '../hazards/hazard.entity';
       WorkArea,
       Position,
       Hazard,
+      SstResponsible,
+      RiskMatrix,
+      RiskMatrixVersion,
     ]),
   ],
   controllers: [RiskAssessmentController],
-  providers: [RiskAssessmentService],
+  providers: [RiskAssessmentService, RiskMatrixWorkflowService],
 })
 export class RiskAssessmentModule {}
