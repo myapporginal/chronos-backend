@@ -90,6 +90,12 @@ export class DefaultsPermissions1776550801422 implements Seeder {
         description:
           'Aceptar la designación del responsable SST como representante legal',
       },
+      {
+        id: '4c65e913-7a75-4c61-a8e7-b3fe9d233bc2',
+        name: 'accept:annual-plan:own-company',
+        description:
+          'Aceptar el Plan Anual de Trabajo como representante legal',
+      },
     ];
 
     for (const permission of permissions) {

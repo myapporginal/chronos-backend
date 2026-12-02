@@ -37,6 +37,13 @@ import {
 } from './trainings/training.controller';
 import { TrainingService } from './trainings/training.service';
 import { TrainingAttendanceTokenService } from './trainings/services/training-attendance-token.service';
+import { AnnualPlan } from './annual-plan/entities/annual-plan.entity';
+import { AnnualPlanActivity } from './annual-plan/entities/annual-plan-activity.entity';
+import { AnnualPlanEvidence } from './annual-plan/entities/annual-plan-evidence.entity';
+import { AnnualPlanAcceptance } from './annual-plan/entities/annual-plan-acceptance.entity';
+import { AnnualPlanController } from './annual-plan/annual-plan.controller';
+import { AnnualPlanService } from './annual-plan/annual-plan.service';
+import { AnnualPlanSnapshotService } from './annual-plan/services/annual-plan-snapshot.service';
 
 @Module({
   imports: [
@@ -54,6 +61,10 @@ import { TrainingAttendanceTokenService } from './trainings/services/training-at
       SstTraining,
       TrainingParticipant,
       TrainingAttendanceLink,
+      AnnualPlan,
+      AnnualPlanActivity,
+      AnnualPlanEvidence,
+      AnnualPlanAcceptance,
     ]),
     CompaniesModule,
   ],
@@ -64,6 +75,7 @@ import { TrainingAttendanceTokenService } from './trainings/services/training-at
     SocialSecurityPayrollController,
     TrainingController,
     PublicTrainingAttendanceController,
+    AnnualPlanController,
   ],
   providers: [
     ResponsibleSstService,
@@ -75,6 +87,8 @@ import { TrainingAttendanceTokenService } from './trainings/services/training-at
     SocialSecurityPayrollService,
     TrainingService,
     TrainingAttendanceTokenService,
+    AnnualPlanService,
+    AnnualPlanSnapshotService,
     {
       provide: PRIVATE_STORAGE_ROOT,
       inject: [AppConfigService],
