@@ -46,10 +46,10 @@ export class Employee extends BaseEntity {
   @Expose({ name: 'worker_type' })
   workerType!: WorkerType;
 
-  @Column({ length: 255, nullable: true })
+  @Column({ type: 'varchar', length: 255, nullable: true })
   email!: string | null;
 
-  @Column({ length: 30, nullable: true })
+  @Column({ type: 'varchar', length: 30, nullable: true })
   phone!: string | null;
 
   @Column({ name: 'entry_date', type: 'date' })
@@ -60,15 +60,15 @@ export class Employee extends BaseEntity {
   @Expose({ name: 'exit_date' })
   exitDate!: string | null;
 
-  @Column({ name: 'eps_name', length: 120, nullable: true })
+  @Column({ name: 'eps_name', type: 'varchar', length: 120, nullable: true })
   @Expose({ name: 'eps_name' })
   epsName!: string | null;
 
-  @Column({ name: 'afp_name', length: 120, nullable: true })
+  @Column({ name: 'afp_name', type: 'varchar', length: 120, nullable: true })
   @Expose({ name: 'afp_name' })
   afpName!: string | null;
 
-  @Column({ name: 'arl_name', length: 120, nullable: true })
+  @Column({ name: 'arl_name', type: 'varchar', length: 120, nullable: true })
   @Expose({ name: 'arl_name' })
   arlName!: string | null;
 
