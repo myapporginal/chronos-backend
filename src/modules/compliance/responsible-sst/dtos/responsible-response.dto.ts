@@ -128,10 +128,10 @@ export class ResponsibleOverviewApiResponseDto {
   @ApiProperty({ type: ResponsibleOverviewDto })
   data!: ResponsibleOverviewDto;
 
-  @ApiProperty({ nullable: true, example: null })
+  @ApiProperty({ type: Object, nullable: true, example: null })
   metadata!: null;
 
-  @ApiProperty({ nullable: true, example: null })
+  @ApiProperty({ type: Object, nullable: true, example: null })
   errors!: null;
 }
 
@@ -162,9 +162,9 @@ export class PhaseOneStandardsApiResponseDto {
   @ApiProperty({ type: [PhaseOneStandardDto] })
   data!: PhaseOneStandardDto[];
 
-  @ApiProperty({ nullable: true, example: null })
+  @ApiProperty({ type: Object, nullable: true, example: null })
   metadata!: null;
 
-  @ApiProperty({ nullable: true, example: null })
+  @ApiProperty({ type: Object, nullable: true, example: null })
   errors!: null;
 }

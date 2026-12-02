@@ -1,10 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 class ApiResponseEnvelopeDto {
-  @ApiProperty({ nullable: true, example: null })
+  @ApiProperty({ type: Object, nullable: true, example: null })
   metadata!: null;
 
-  @ApiProperty({ nullable: true, example: null })
+  @ApiProperty({ type: Object, nullable: true, example: null })
   errors!: null;
 }
 
@@ -219,6 +219,6 @@ export class EmptyApiResponseDto extends ApiResponseEnvelopeDto {
   @ApiProperty()
   detail!: string;
 
-  @ApiProperty({ nullable: true, example: null })
+  @ApiProperty({ type: Object, nullable: true, example: null })
   data!: null;
 }
