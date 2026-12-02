@@ -26,6 +26,17 @@ import { Employee } from '@modules/organization-structure/employees/employee.ent
 import { PayrollEvidence } from './social-security/entities/payroll-evidence.entity';
 import { SocialSecurityPayrollController } from './social-security/social-security-payroll.controller';
 import { SocialSecurityPayrollService } from './social-security/social-security-payroll.service';
+import { Company } from '@modules/organization-structure/companies/companies.entity';
+import { RiskAssessment } from '@modules/risk-management/risk-assessment/risk-assessment.entity';
+import { SstTraining } from './trainings/entities/sst-training.entity';
+import { TrainingAttendanceLink } from './trainings/entities/training-attendance-link.entity';
+import { TrainingParticipant } from './trainings/entities/training-participant.entity';
+import {
+  PublicTrainingAttendanceController,
+  TrainingController,
+} from './trainings/training.controller';
+import { TrainingService } from './trainings/training.service';
+import { TrainingAttendanceTokenService } from './trainings/services/training-attendance-token.service';
 
 @Module({
   imports: [
@@ -38,6 +49,11 @@ import { SocialSecurityPayrollService } from './social-security/social-security-
       DesignationAcceptance,
       Employee,
       PayrollEvidence,
+      Company,
+      RiskAssessment,
+      SstTraining,
+      TrainingParticipant,
+      TrainingAttendanceLink,
     ]),
     CompaniesModule,
   ],
@@ -46,6 +62,8 @@ import { SocialSecurityPayrollService } from './social-security/social-security-
     LegalRepresentativeController,
     LegalRepresentativeActivationController,
     SocialSecurityPayrollController,
+    TrainingController,
+    PublicTrainingAttendanceController,
   ],
   providers: [
     ResponsibleSstService,
@@ -55,6 +73,8 @@ import { SocialSecurityPayrollService } from './social-security/social-security-
     ActivationTokenService,
     DesignationSnapshotService,
     SocialSecurityPayrollService,
+    TrainingService,
+    TrainingAttendanceTokenService,
     {
       provide: PRIVATE_STORAGE_ROOT,
       inject: [AppConfigService],
