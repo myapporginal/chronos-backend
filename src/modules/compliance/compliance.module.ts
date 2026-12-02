@@ -22,6 +22,10 @@ import { LegalRepresentativeService } from './legal-representative/legal-represe
 import { DesignationService } from './legal-representative/designation.service';
 import { ActivationTokenService } from './legal-representative/services/activation-token.service';
 import { DesignationSnapshotService } from './legal-representative/services/designation-snapshot.service';
+import { Employee } from '@modules/organization-structure/employees/employee.entity';
+import { PayrollEvidence } from './social-security/entities/payroll-evidence.entity';
+import { SocialSecurityPayrollController } from './social-security/social-security-payroll.controller';
+import { SocialSecurityPayrollService } from './social-security/social-security-payroll.service';
 
 @Module({
   imports: [
@@ -32,6 +36,8 @@ import { DesignationSnapshotService } from './legal-representative/services/desi
       LegalRepresentative,
       LegalRepresentativeActivation,
       DesignationAcceptance,
+      Employee,
+      PayrollEvidence,
     ]),
     CompaniesModule,
   ],
@@ -39,6 +45,7 @@ import { DesignationSnapshotService } from './legal-representative/services/desi
     ResponsibleSstController,
     LegalRepresentativeController,
     LegalRepresentativeActivationController,
+    SocialSecurityPayrollController,
   ],
   providers: [
     ResponsibleSstService,
@@ -47,6 +54,7 @@ import { DesignationSnapshotService } from './legal-representative/services/desi
     DesignationService,
     ActivationTokenService,
     DesignationSnapshotService,
+    SocialSecurityPayrollService,
     {
       provide: PRIVATE_STORAGE_ROOT,
       inject: [AppConfigService],
