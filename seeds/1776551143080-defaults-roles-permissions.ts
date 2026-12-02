@@ -75,6 +75,16 @@ export class DefaultsRolesPermissions1776551143080 implements Seeder {
         roleId: roleSuperAdmin,
         permissionId: '1f313c44-2c98-4f06-997e-e5b76d2248f8',
       },
+      {
+        id: '42004ae6-6b8e-49d6-91a5-835b827e7b01',
+        roleId: roleSuperAdmin,
+        permissionId: 'c82ef239-8d96-47fa-864f-9851209b4301',
+      },
+      {
+        id: '42004ae6-6b8e-49d6-91a5-835b827e7b02',
+        roleId: roleSuperAdmin,
+        permissionId: 'c82ef239-8d96-47fa-864f-9851209b4302',
+      },
       // Company administrators need tenant-scoped permissions after registration.
       {
         id: '42004ae6-6b8e-49d6-91a5-835b827e7a01',
@@ -130,6 +140,16 @@ export class DefaultsRolesPermissions1776551143080 implements Seeder {
         id: '42004ae6-6b8e-49d6-91a5-835b827e7a11',
         roleId: roleCompanyAdmin,
         permissionId: '1f313c44-2c98-4f06-997e-e5b76d2248f8',
+      },
+      {
+        id: '42004ae6-6b8e-49d6-91a5-835b827e7b03',
+        roleId: roleCompanyAdmin,
+        permissionId: 'c82ef239-8d96-47fa-864f-9851209b4301',
+      },
+      {
+        id: '42004ae6-6b8e-49d6-91a5-835b827e7b04',
+        roleId: roleCompanyAdmin,
+        permissionId: 'c82ef239-8d96-47fa-864f-9851209b4302',
       },
     ];
 

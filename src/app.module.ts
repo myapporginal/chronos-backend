@@ -9,6 +9,7 @@ import { AccessControlModule } from './modules/access-control/access-control.mod
 import { RequestContextService } from '@common/utils/services/request-context.service';
 import { RequestContextMiddleware } from '@common/middlewares/request-context.middleware';
 import { RiskManagementModule } from './modules/risk-management/risk-management.module';
+import { ComplianceModule } from './modules/compliance/compliance.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { RiskManagementModule } from './modules/risk-management/risk-management.
     AuthModule,
     AccessControlModule,
     RiskManagementModule,
+    ComplianceModule,
   ],
   providers: [IsUniqueConstraint, RequestContextService],
 })

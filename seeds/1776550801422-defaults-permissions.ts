@@ -73,6 +73,17 @@ export class DefaultsPermissions1776550801422 implements Seeder {
         name: 'save:hazards:own-company',
         description: 'Guardar peligros de la empresa',
       },
+      {
+        id: 'c82ef239-8d96-47fa-864f-9851209b4301',
+        name: 'view:compliance:own-company',
+        description: 'Ver la gestión de estándares y evidencias de la empresa',
+      },
+      {
+        id: 'c82ef239-8d96-47fa-864f-9851209b4302',
+        name: 'save:compliance:own-company',
+        description:
+          'Guardar la gestión de estándares y evidencias de la empresa',
+      },
     ];
 
     for (const permission of permissions) {

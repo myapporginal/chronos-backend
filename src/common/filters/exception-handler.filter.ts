@@ -2,6 +2,7 @@ import {
   ArgumentsHost,
   Catch,
   ExceptionFilter,
+  HttpException,
   HttpStatus,
   Logger,
   NotFoundException,
@@ -27,18 +28,23 @@ export class ExceptionHandlerFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const isAppException = this.isAppException(exception);
     const isNotFoundException = this.isNotFoundException(exception);
+    const isHttpException = exception instanceof HttpException;
 
     const status = isAppException
       ? exception.status
       : isNotFoundException
         ? HttpStatus.NOT_FOUND
-        : HttpStatus.INTERNAL_SERVER_ERROR;
+        : isHttpException
+          ? exception.getStatus()
+          : HttpStatus.INTERNAL_SERVER_ERROR;
 
     const detail = isAppException
       ? exception.message
       : isNotFoundException
         ? 'El recurso solicitado no existe.'
-        : 'Ocurrió un error inesperado. Por favor, inténtalo más tarde.';
+        : isHttpException
+          ? this.httpDetail(exception)
+          : 'Ocurrió un error inesperado. Por favor, inténtalo más tarde.';
 
     const errors: FieldError[] = isAppException ? exception.errors : [];
 
@@ -62,5 +68,21 @@ export class ExceptionHandlerFilter implements ExceptionFilter {
       metadata: null,
       errors,
     });
+  }
+
+  private httpDetail(exception: HttpException): string {
+    const response = exception.getResponse();
+    if (typeof response === 'string') return response;
+    if (
+      typeof response === 'object' &&
+      response !== null &&
+      'message' in response
+    ) {
+      const message = (response as { message?: string | string[] }).message;
+      return Array.isArray(message)
+        ? message.join(' · ')
+        : (message ?? exception.message);
+    }
+    return exception.message;
   }
 }

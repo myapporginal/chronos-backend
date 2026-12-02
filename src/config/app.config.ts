@@ -32,4 +32,8 @@ export class AppConfigService extends ConfigService {
   jwtExpiresIn(): string {
     return this.getString('JWT_EXPIRES_IN', '60');
   }
+
+  privateStoragePath(): string {
+    return this.getString('PRIVATE_STORAGE_PATH', 'storage/private');
+  }
 }

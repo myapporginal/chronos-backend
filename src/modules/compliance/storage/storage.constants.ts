@@ -1,0 +1,1 @@
+export const PRIVATE_STORAGE_ROOT = Symbol('PRIVATE_STORAGE_ROOT');
