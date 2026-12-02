@@ -32,7 +32,7 @@ export class AuthService {
         .filter(Boolean) || [];
 
     const payload = {
-      sub: result.email,
+      sub: result.id,
       tenant_id: result.companyId,
       scopes,
     };
@@ -53,8 +53,8 @@ export class AuthService {
     });
   }
 
-  async me(email: string): Promise<MeDto> {
-    const user = await this.usersService.findOneByEmail(email);
+  async me(userId: string): Promise<MeDto> {
+    const user = await this.usersService.findOneById(userId);
     if (!user) throw new UnauthorizedException();
 
     return plainToInstance(

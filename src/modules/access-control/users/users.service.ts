@@ -42,6 +42,30 @@ export class UsersService extends BaseCrudService<User> {
     return user;
   }
 
+  async findOneById(id: string): Promise<User> {
+    const user = await this.repository.findOne({
+      where: { id },
+      relations: [
+        'role',
+        'role.rolePermissions',
+        'role.rolePermissions.permission',
+      ],
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        companyId: true,
+        role: {
+          id: true,
+          name: true,
+        },
+      },
+    });
+    if (!user) throw new UnauthorizedException();
+    return user;
+  }
+
   async saveForTenant(user: User, tenantId: string): Promise<User> {
     const company = await this.companyRepository.findOne({
       where: { id: tenantId },
