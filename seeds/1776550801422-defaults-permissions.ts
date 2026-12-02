@@ -74,6 +74,16 @@ export class DefaultsPermissions1776550801422 implements Seeder {
         description: 'Guardar peligros de la empresa',
       },
       {
+        id: 'd41fd8de-cfe7-41e3-8a4c-fb7413477a01',
+        name: 'view:risk-assessment:own-company',
+        description: 'Ver la matriz de peligros de la empresa',
+      },
+      {
+        id: 'd41fd8de-cfe7-41e3-8a4c-fb7413477a02',
+        name: 'save:risk-assessment:own-company',
+        description: 'Guardar valoraciones en la matriz de peligros',
+      },
+      {
         id: 'c82ef239-8d96-47fa-864f-9851209b4301',
         name: 'view:compliance:own-company',
         description: 'Ver la gestión de estándares y evidencias de la empresa',

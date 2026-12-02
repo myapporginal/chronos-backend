@@ -77,6 +77,16 @@ export class DefaultsRolesPermissions1776551143080 implements Seeder {
         permissionId: '1f313c44-2c98-4f06-997e-e5b76d2248f8',
       },
       {
+        id: '3b6afe23-ecc2-41a5-8cb8-f9a1215bc101',
+        roleId: roleSuperAdmin,
+        permissionId: 'd41fd8de-cfe7-41e3-8a4c-fb7413477a01',
+      },
+      {
+        id: '3b6afe23-ecc2-41a5-8cb8-f9a1215bc102',
+        roleId: roleSuperAdmin,
+        permissionId: 'd41fd8de-cfe7-41e3-8a4c-fb7413477a02',
+      },
+      {
         id: '42004ae6-6b8e-49d6-91a5-835b827e7b01',
         roleId: roleSuperAdmin,
         permissionId: 'c82ef239-8d96-47fa-864f-9851209b4301',
@@ -141,6 +151,16 @@ export class DefaultsRolesPermissions1776551143080 implements Seeder {
         id: '42004ae6-6b8e-49d6-91a5-835b827e7a11',
         roleId: roleCompanyAdmin,
         permissionId: '1f313c44-2c98-4f06-997e-e5b76d2248f8',
+      },
+      {
+        id: '3b6afe23-ecc2-41a5-8cb8-f9a1215bc103',
+        roleId: roleCompanyAdmin,
+        permissionId: 'd41fd8de-cfe7-41e3-8a4c-fb7413477a01',
+      },
+      {
+        id: '3b6afe23-ecc2-41a5-8cb8-f9a1215bc104',
+        roleId: roleCompanyAdmin,
+        permissionId: 'd41fd8de-cfe7-41e3-8a4c-fb7413477a02',
       },
       {
         id: '42004ae6-6b8e-49d6-91a5-835b827e7b03',

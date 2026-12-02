@@ -1,95 +1,124 @@
+import { PaginationQueryDto } from '@common/dtos';
+import {
+  InterventionLevel,
+  RiskStatus,
+} from '@modules/risk-management/common/utils/enums';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsDateString,
   IsEnum,
-  IsNumber,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
+  Min,
 } from 'class-validator';
-import { RiskStatus } from '@modules/risk-management/common/utils/enums';
-import { Expose, Type } from 'class-transformer';
 
 export class CreateOrUpdateRiskAssessmentDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  work_center_id!: string;
+
+  @ApiPropertyOptional({ format: 'uuid', nullable: true })
   @IsOptional()
   @IsUUID()
-  @Expose({ name: 'work_center_id' })
-  workCenterId!: string | null;
+  work_area_id?: string | null;
 
+  @ApiPropertyOptional({ format: 'uuid', nullable: true })
   @IsOptional()
   @IsUUID()
-  @Expose({ name: 'work_area_id' })
-  workAreaId!: string | null;
+  position_id?: string | null;
 
-  @IsOptional()
+  @ApiProperty({ format: 'uuid' })
   @IsUUID()
-  @Expose({ name: 'position_id' })
-  positionId!: string | null;
+  hazard_id!: string;
 
-  @IsUUID()
-  @Expose({ name: 'hazard_id' })
-  hazardId!: string;
-
-  @IsUUID()
-  @Expose({ name: 'responsible_id' })
-  responsibleId!: string;
-
+  @ApiProperty({ example: 'Producción' })
   @IsString()
-  @MaxLength(200, {
-    message: 'El nombre del proceso no puede exceder los 200 caracteres',
-  })
-  @Expose({ name: 'process_name' })
-  processName!: string;
+  @IsNotEmpty()
+  @MaxLength(200)
+  process_name!: string;
 
+  @ApiProperty({ example: 'Operación de la máquina troqueladora' })
   @IsString()
-  @MaxLength(300, {
-    message: 'La actividad no puede exceder los 300 caracteres',
-  })
-  @Expose({ name: 'activity' })
+  @IsNotEmpty()
+  @MaxLength(300)
   activity!: string;
 
+  @ApiProperty({ default: true })
   @IsBoolean()
-  @Expose({ name: 'is_routine' })
-  isRoutine!: boolean;
+  is_routine!: boolean;
 
-  @IsNumber()
-  @Expose({ name: 'workers_exposed' })
-  workersExposed!: number;
+  @ApiProperty({ minimum: 1, maximum: 100000 })
+  @IsInt()
+  @Min(1)
+  @Max(100000)
+  workers_exposed!: number;
 
-  @IsString()
+  @ApiPropertyOptional({ nullable: true, maxLength: 1000 })
   @IsOptional()
-  @MaxLength(500, {
-    message: 'Los controles existentes no pueden exceder los 500 caracteres',
-  })
-  @Expose({ name: 'existing_controls' })
-  existingControls!: string | null;
+  @IsString()
+  @MaxLength(1000)
+  existing_controls?: string | null;
 
-  @IsNumber()
-  @Expose({ name: 'nd' })
+  @ApiProperty({ enum: [0, 2, 6, 10] })
+  @IsIn([0, 2, 6, 10])
   nd!: number;
 
-  @IsNumber()
-  @Expose({ name: 'ne' })
+  @ApiProperty({ enum: [1, 2, 3, 4] })
+  @IsIn([1, 2, 3, 4])
   ne!: number;
 
-  @IsNumber()
-  @Expose({ name: 'nc' })
+  @ApiProperty({ enum: [10, 25, 60, 100] })
+  @IsIn([10, 25, 60, 100])
   nc!: number;
 
-  @IsEnum(RiskStatus, {
-    message:
-      'Estado no valido, debe ser uno de los siguientes: identified, in_treatment, controlled, residual',
+  @ApiPropertyOptional({ enum: RiskStatus, default: RiskStatus.IDENTIFIED })
+  @IsOptional()
+  @IsEnum(RiskStatus)
+  status?: RiskStatus;
+
+  @ApiPropertyOptional({ type: String, format: 'date', nullable: true })
+  @IsOptional()
+  @IsDateString()
+  last_review_date?: string | null;
+
+  @ApiPropertyOptional({ type: String, format: 'date', nullable: true })
+  @IsOptional()
+  @IsDateString()
+  next_review_date?: string | null;
+}
+
+export class RiskAssessmentQueryDto extends PaginationQueryDto {
+  @ApiPropertyOptional({
+    description: 'Busca por proceso, actividad o peligro',
   })
-  @Expose({ name: 'status' })
-  status!: RiskStatus;
-
   @IsOptional()
-  @Type(() => Date)
-  @Expose({ name: 'last_review_date' })
-  lastReviewDate!: Date | null;
+  @IsString()
+  @MaxLength(100)
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  search?: string;
 
+  @ApiPropertyOptional({ enum: InterventionLevel })
   @IsOptional()
-  @Type(() => Date)
-  @Expose({ name: 'next_review_date' })
-  nextReviewDate!: Date | null;
+  @IsEnum(InterventionLevel)
+  intervention_level?: InterventionLevel;
+
+  @ApiPropertyOptional({ enum: RiskStatus })
+  @IsOptional()
+  @IsEnum(RiskStatus)
+  status?: RiskStatus;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  work_center_id?: string;
 }
