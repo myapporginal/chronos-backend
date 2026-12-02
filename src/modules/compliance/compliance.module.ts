@@ -44,6 +44,11 @@ import { AnnualPlanAcceptance } from './annual-plan/entities/annual-plan-accepta
 import { AnnualPlanController } from './annual-plan/annual-plan.controller';
 import { AnnualPlanService } from './annual-plan/annual-plan.service';
 import { AnnualPlanSnapshotService } from './annual-plan/services/annual-plan-snapshot.service';
+import { MedicalEvaluation } from './medical-evaluations/entities/medical-evaluation.entity';
+import { MedicalEvaluationEvidence } from './medical-evaluations/entities/medical-evaluation-evidence.entity';
+import { MedicalEvaluationRevision } from './medical-evaluations/entities/medical-evaluation-revision.entity';
+import { MedicalEvaluationController } from './medical-evaluations/medical-evaluation.controller';
+import { MedicalEvaluationService } from './medical-evaluations/medical-evaluation.service';
 
 @Module({
   imports: [
@@ -65,6 +70,9 @@ import { AnnualPlanSnapshotService } from './annual-plan/services/annual-plan-sn
       AnnualPlanActivity,
       AnnualPlanEvidence,
       AnnualPlanAcceptance,
+      MedicalEvaluation,
+      MedicalEvaluationEvidence,
+      MedicalEvaluationRevision,
     ]),
     CompaniesModule,
   ],
@@ -76,6 +84,7 @@ import { AnnualPlanSnapshotService } from './annual-plan/services/annual-plan-sn
     TrainingController,
     PublicTrainingAttendanceController,
     AnnualPlanController,
+    MedicalEvaluationController,
   ],
   providers: [
     ResponsibleSstService,
@@ -89,6 +98,7 @@ import { AnnualPlanSnapshotService } from './annual-plan/services/annual-plan-sn
     TrainingAttendanceTokenService,
     AnnualPlanService,
     AnnualPlanSnapshotService,
+    MedicalEvaluationService,
     {
       provide: PRIVATE_STORAGE_ROOT,
       inject: [AppConfigService],
