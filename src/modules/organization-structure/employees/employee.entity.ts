@@ -5,6 +5,11 @@ import { BaseEntity } from '@common/utils/entities/base.entity';
 import { WorkCenter } from '../work-centers/work-center.entity';
 import { Expose } from 'class-transformer';
 import { User } from '@modules/access-control/users/user.entity';
+import {
+  AffiliationStatus,
+  evaluateAffiliation,
+  WorkerType,
+} from './employee-affiliation';
 
 @Entity('employees')
 export class Employee extends BaseEntity {
@@ -37,6 +42,16 @@ export class Employee extends BaseEntity {
   @Expose({ name: 'document_number' })
   documentNumber!: string;
 
+  @Column({ name: 'worker_type', type: 'enum', enum: WorkerType })
+  @Expose({ name: 'worker_type' })
+  workerType!: WorkerType;
+
+  @Column({ length: 255, nullable: true })
+  email!: string | null;
+
+  @Column({ length: 30, nullable: true })
+  phone!: string | null;
+
   @Column({ name: 'entry_date', type: 'date' })
   @Expose({ name: 'entry_date' })
   entryDate!: string;
@@ -45,9 +60,44 @@ export class Employee extends BaseEntity {
   @Expose({ name: 'exit_date' })
   exitDate!: string | null;
 
+  @Column({ name: 'eps_name', length: 120, nullable: true })
+  @Expose({ name: 'eps_name' })
+  epsName!: string | null;
+
+  @Column({ name: 'afp_name', length: 120, nullable: true })
+  @Expose({ name: 'afp_name' })
+  afpName!: string | null;
+
+  @Column({ name: 'arl_name', length: 120, nullable: true })
+  @Expose({ name: 'arl_name' })
+  arlName!: string | null;
+
+  @Column({ name: 'affiliation_checked_at', type: 'date', nullable: true })
+  @Expose({ name: 'affiliation_checked_at' })
+  affiliationCheckedAt!: string | null;
+
   @Column({ name: 'is_active', default: true })
   @Expose({ name: 'is_active' })
   isActive!: boolean;
+
+  @Expose({ name: 'affiliation_status' })
+  get affiliationStatus(): AffiliationStatus {
+    return this.affiliationEvaluation.status;
+  }
+
+  @Expose({ name: 'missing_affiliation_fields' })
+  get missingAffiliationFields(): string[] {
+    return this.affiliationEvaluation.missingFields;
+  }
+
+  private get affiliationEvaluation() {
+    return evaluateAffiliation({
+      epsName: this.epsName,
+      afpName: this.afpName,
+      arlName: this.arlName,
+      affiliationCheckedAt: this.affiliationCheckedAt,
+    });
+  }
 
   // Relations
   @ManyToOne(() => WorkCenter, (workCenter) => workCenter.employees, {

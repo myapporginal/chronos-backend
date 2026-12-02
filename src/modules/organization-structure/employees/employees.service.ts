@@ -8,6 +8,7 @@ import { FilterDto, PaginatedResponse, PaginationQueryDto } from '@common/dtos';
 import { NotFoundException } from '@common/exceptions/not-found.exception';
 import { WorkCenter } from '../work-centers/work-center.entity';
 import { Position } from '../positions/position.entity';
+import { AffiliationStatus, evaluateAffiliation } from './employee-affiliation';
 
 @Injectable()
 export class EmployeesService extends BaseCrudService<Employee> {
@@ -32,6 +33,7 @@ export class EmployeesService extends BaseCrudService<Employee> {
     const qb = this.repository.createQueryBuilder(alias);
 
     qb.innerJoinAndSelect(`${alias}.workCenter`, 'workCenter');
+    qb.leftJoinAndSelect(`${alias}.position`, 'position');
     qb.where('workCenter.company_id = :tenantId', { tenantId });
 
     this.applyFilters(qb, alias, parsedFilters);
@@ -59,6 +61,20 @@ export class EmployeesService extends BaseCrudService<Employee> {
   }
 
   async saveForTenant(employee: Employee, tenantId: string): Promise<Employee> {
+    const existing = await this.repository.findOne({
+      where: { id: employee.id },
+      relations: { workCenter: true },
+    });
+
+    if (existing && existing.workCenter.companyId !== tenantId) {
+      throw new NotFoundException([
+        {
+          field: 'id',
+          message: 'El trabajador no fue encontrado en tu compañía.',
+        },
+      ]);
+    }
+
     // Validate if the position exists and belongs to the tenant
     if (employee.positionId) {
       const position = await this.positionRepository.findOne({
@@ -90,6 +106,32 @@ export class EmployeesService extends BaseCrudService<Employee> {
       ]);
     }
 
-    return this.save(employee);
+    employee.email = this.normalizeNullable(employee.email);
+    employee.phone = this.normalizeNullable(employee.phone);
+    employee.epsName = this.normalizeNullable(employee.epsName);
+    employee.afpName = this.normalizeNullable(employee.afpName);
+    employee.arlName = this.normalizeNullable(employee.arlName);
+
+    const affiliation = evaluateAffiliation({
+      epsName: employee.epsName,
+      afpName: employee.afpName,
+      arlName: employee.arlName,
+      affiliationCheckedAt: employee.affiliationCheckedAt ?? null,
+    });
+    if (affiliation.status === AffiliationStatus.MISSING_INFORMATION) {
+      employee.affiliationCheckedAt = null;
+    }
+
+    await this.save(employee);
+
+    return await this.repository.findOneOrFail({
+      where: { id: employee.id },
+      relations: { workCenter: true, position: true },
+    });
+  }
+
+  private normalizeNullable(value: string | null | undefined): string | null {
+    const normalized = value?.trim();
+    return normalized ? normalized : null;
   }
 }

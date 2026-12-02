@@ -18,13 +18,27 @@ import { ServicePayload } from '@common/interfaces/api-response.interface';
 import { Employee } from './employee.entity';
 import { plainToInstance } from 'class-transformer';
 import { CreateOrUpdateEmployeeDto } from './dtos/create-or-update.dto';
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import {
+  EmployeeListApiResponseDto,
+  EmployeeSavedApiResponseDto,
+} from './dtos/employee-response.dto';
 
+@ApiTags('Trabajadores y afiliaciones')
+@ApiBearerAuth()
 @Controller({ path: 'employees', version: '1' })
 export class EmployeesController {
   constructor(private readonly service: EmployeesService) {}
 
   @Get()
   @RequirePermissions('view:employees:own-company')
+  @ApiOperation({ summary: 'Listar trabajadores y su estado de afiliación' })
+  @ApiOkResponse({ type: EmployeeListApiResponseDto })
   async findAll(
     @Query() query: PaginationQueryDto,
     @Query('filters', ParseFilterPipe) parsedFilters: FilterDto[],
@@ -42,6 +56,8 @@ export class EmployeesController {
 
   @Put(':id')
   @RequirePermissions('save:employees:own-company')
+  @ApiOperation({ summary: 'Crear o actualizar un trabajador de la compañía' })
+  @ApiOkResponse({ type: EmployeeSavedApiResponseDto })
   async save(
     @Param() params: ParamsIdDto,
     @Body() dto: CreateOrUpdateEmployeeDto,
@@ -57,7 +73,7 @@ export class EmployeesController {
     employee.id = params.id;
 
     return {
-      detail: 'Empleado guardado correctamente.',
+      detail: 'Trabajador guardado correctamente.',
       data: await this.service.saveForTenant(employee, req.tenantId),
     };
   }
