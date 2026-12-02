@@ -76,6 +76,20 @@ export class PositionsService extends BaseCrudService<Position> {
   }
 
   async saveForTenant(position: Position, tenantId: string): Promise<Position> {
+    const existing = await this.repository.findOne({
+      where: { id: position.id },
+      relations: { workCenter: true },
+    });
+
+    if (existing && existing.workCenter.companyId !== tenantId) {
+      throw new NotFoundException([
+        {
+          field: 'id',
+          message: `El cargo con id "${position.id}" no fue encontrado en tu compañía.`,
+        },
+      ]);
+    }
+
     // Validate that the work center provided belongs to the current tenant
     const workCenter = await this.workCenterRepository.findOne({
       where: { id: position.workCenterId },
@@ -90,6 +104,10 @@ export class PositionsService extends BaseCrudService<Position> {
       ]);
     }
 
-    return this.save(position);
+    position.name = position.name.trim();
+    position.description = position.description?.trim() || null;
+
+    await this.save(position);
+    return this.findByIdForTenant(position.id, tenantId);
   }
 }

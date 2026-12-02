@@ -19,7 +19,19 @@ import { ServicePayload } from '@common/interfaces/api-response.interface';
 import { RequirePermissions } from '@common/decorators/require-permissions.decorator';
 import type { RequestWithUser } from '@common/guards/tenant-permissions.guard';
 import { UnauthorizedException } from '@common/exceptions/unauthorized.exception';
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import {
+  PositionListApiResponseDto,
+  PositionSavedApiResponseDto,
+} from './dtos/position-response.dto';
 
+@ApiTags('Cargos SST')
+@ApiBearerAuth()
 @Controller({
   path: 'positions',
   version: '1',
@@ -29,6 +41,8 @@ export class PositionsController {
 
   @Get()
   @RequirePermissions('view:positions:own-company')
+  @ApiOperation({ summary: 'Listar los cargos SST de la compañía' })
+  @ApiOkResponse({ type: PositionListApiResponseDto })
   async findAll(
     @Query() query: PaginationQueryDto,
     @Query('filters', ParseFilterPipe) parsedFilters: FilterDto[],
@@ -49,13 +63,15 @@ export class PositionsController {
 
   @Put(':id')
   @RequirePermissions('save:positions:own-company')
+  @ApiOperation({ summary: 'Crear o actualizar un cargo SST de la compañía' })
+  @ApiOkResponse({ type: PositionSavedApiResponseDto })
   async save(
     @Param() params: ParamsIdDto,
     @Body() dto: CreateOrUpdatePositionDto,
     @Request() req: RequestWithUser,
   ): Promise<ServicePayload<Position>> {
     if (!req.tenantId) {
-      throw new Error('Tenant ID is required');
+      throw new UnauthorizedException();
     }
 
     const position = plainToInstance(Position, dto, {
