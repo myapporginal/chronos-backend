@@ -23,7 +23,7 @@ import {
   ApiProduces,
   ApiTags,
 } from '@nestjs/swagger';
-import { Response } from 'express';
+import type { Response } from 'express';
 import { RequirePermissions } from '@common/decorators/require-permissions.decorator';
 import { UnauthorizedException } from '@common/exceptions/unauthorized.exception';
 import { ValidationException } from '@common/exceptions/validation.exception';
