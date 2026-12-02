@@ -7,6 +7,7 @@ export class DefaultsRolesPermissions1776551143080 implements Seeder {
 
   public async run(dataSource: DataSource): Promise<void> {
     const roleSuperAdmin = '0b09d0db-faac-4e6b-96f1-bcf702b136dc';
+    const roleCompanyAdmin = '55c2cd14-fa96-464b-a2c9-d2e193cda5cc';
 
     const permissions: Partial<RolePermission>[] = [
       {
@@ -72,6 +73,62 @@ export class DefaultsRolesPermissions1776551143080 implements Seeder {
       {
         id: '9ca2547b-3d84-415d-b24b-970aa4c82e7c',
         roleId: roleSuperAdmin,
+        permissionId: '1f313c44-2c98-4f06-997e-e5b76d2248f8',
+      },
+      // Company administrators need tenant-scoped permissions after registration.
+      {
+        id: '42004ae6-6b8e-49d6-91a5-835b827e7a01',
+        roleId: roleCompanyAdmin,
+        permissionId: 'f2e45e7b-0d41-47d2-8d5e-c9b1a072002e',
+      },
+      {
+        id: '42004ae6-6b8e-49d6-91a5-835b827e7a02',
+        roleId: roleCompanyAdmin,
+        permissionId: 'c04f6a21-8b3b-497e-8462-706b8707d02f',
+      },
+      {
+        id: '42004ae6-6b8e-49d6-91a5-835b827e7a03',
+        roleId: roleCompanyAdmin,
+        permissionId: '260c1274-b925-400c-ba5c-32cd5db19771',
+      },
+      {
+        id: '42004ae6-6b8e-49d6-91a5-835b827e7a04',
+        roleId: roleCompanyAdmin,
+        permissionId: 'e6c8f5d1-2c4e-4b0a-9f3d-1e7c6b8d4a5f',
+      },
+      {
+        id: '42004ae6-6b8e-49d6-91a5-835b827e7a05',
+        roleId: roleCompanyAdmin,
+        permissionId: 'f63f8158-4a7d-46ed-9bb0-9dbe70a80e99',
+      },
+      {
+        id: '42004ae6-6b8e-49d6-91a5-835b827e7a06',
+        roleId: roleCompanyAdmin,
+        permissionId: 'ef60a4c8-3dd8-4c55-ab8e-f2260ecacc65',
+      },
+      {
+        id: '42004ae6-6b8e-49d6-91a5-835b827e7a07',
+        roleId: roleCompanyAdmin,
+        permissionId: 'a096c1b2-0247-49d0-b294-3cfc1a224e9d',
+      },
+      {
+        id: '42004ae6-6b8e-49d6-91a5-835b827e7a08',
+        roleId: roleCompanyAdmin,
+        permissionId: 'c5ed8297-992e-4c17-9d8f-530aa29e40b4',
+      },
+      {
+        id: '42004ae6-6b8e-49d6-91a5-835b827e7a09',
+        roleId: roleCompanyAdmin,
+        permissionId: '05d7d0d5-54de-4f40-82b5-a7d79e9c0286',
+      },
+      {
+        id: '42004ae6-6b8e-49d6-91a5-835b827e7a10',
+        roleId: roleCompanyAdmin,
+        permissionId: '12f049b6-e2f0-467d-a328-f4605d4aa7b4',
+      },
+      {
+        id: '42004ae6-6b8e-49d6-91a5-835b827e7a11',
+        roleId: roleCompanyAdmin,
         permissionId: '1f313c44-2c98-4f06-997e-e5b76d2248f8',
       },
     ];

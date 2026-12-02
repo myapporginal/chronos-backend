@@ -8,6 +8,7 @@ import { ResponseInterceptor } from '@common/interceptors/response.interceptor';
 import { AppConfigService } from './config/app.config';
 import { TenantPermissionsGuard } from '@common/guards/tenant-permissions.guard';
 import { JwtService } from '@nestjs/jwt';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
@@ -24,6 +25,19 @@ async function bootstrap(): Promise<void> {
   });
 
   app.enableCors({ origin: config.corsOrigin() });
+
+  const openApiConfig = new DocumentBuilder()
+    .setTitle('Chronos SG-SST API')
+    .setDescription(
+      'API para gestionar el SG-SST y la autoevaluación de estándares mínimos. El sistema apoya la gestión documental; no certifica por sí mismo el cumplimiento normativo.',
+    )
+    .setVersion('1.0')
+    .addBearerAuth()
+    .build();
+  const openApiDocument = SwaggerModule.createDocument(app, openApiConfig);
+  SwaggerModule.setup('api/docs', app, openApiDocument, {
+    jsonDocumentUrl: 'api/docs/openapi.json',
+  });
 
   app.useGlobalGuards(
     new TenantPermissionsGuard(app.get(Reflector), app.get(JwtService)),
