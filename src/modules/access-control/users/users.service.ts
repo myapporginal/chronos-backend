@@ -38,8 +38,10 @@ export class UsersService extends BaseCrudService<User> {
           name: true,
           isActive: true,
           rolePermissions: {
+            id: true,
             enabled: true,
             permission: {
+              id: true,
               name: true,
               isActive: true,
             },
@@ -71,8 +73,10 @@ export class UsersService extends BaseCrudService<User> {
           name: true,
           isActive: true,
           rolePermissions: {
+            id: true,
             enabled: true,
             permission: {
+              id: true,
               name: true,
               isActive: true,
             },
