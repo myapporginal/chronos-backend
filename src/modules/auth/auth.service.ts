@@ -29,6 +29,7 @@ export class AuthService {
 
     const scopes =
       user.role?.rolePermissions
+        ?.filter((rp) => rp.enabled && rp.permission?.isActive)
         ?.map((rp) => rp.permission?.name)
         .filter(Boolean) || [];
 
@@ -68,6 +69,7 @@ export class AuthService {
         },
         scopes:
           user.role?.rolePermissions
+            ?.filter((rp) => rp.enabled && rp.permission?.isActive)
             ?.map((rp) => rp.permission?.name)
             .filter(Boolean) || [],
       },

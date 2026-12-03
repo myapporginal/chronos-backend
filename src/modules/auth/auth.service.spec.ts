@@ -19,7 +19,13 @@ describe('AuthService', () => {
       id: '591f92ff-1783-4e71-894f-df78e56972e5',
       name: 'Representante legal',
       rolePermissions: [
-        { permission: { name: 'accept:sst-designation:own-company' } },
+        {
+          enabled: true,
+          permission: {
+            name: 'accept:sst-designation:own-company',
+            isActive: true,
+          },
+        },
       ],
     },
   };
@@ -60,6 +66,30 @@ describe('AuthService', () => {
 
     expect(usersService.findOneById).toHaveBeenCalledWith(user.id);
     expect(result.id).toBe(user.id);
+  });
+
+  it('does not expose disabled or inactive permissions', async () => {
+    usersService.findOneById.mockResolvedValue({
+      ...user,
+      role: {
+        ...user.role,
+        rolePermissions: [
+          ...user.role.rolePermissions,
+          {
+            enabled: false,
+            permission: { name: 'save:compliance:own-company', isActive: true },
+          },
+          {
+            enabled: true,
+            permission: { name: 'view:roles:own-company', isActive: false },
+          },
+        ],
+      },
+    });
+
+    const result = await service.me(user.id);
+
+    expect(result.scopes).toEqual(['accept:sst-designation:own-company']);
   });
 
   it('does not issue tokens for accounts pending activation', async () => {

@@ -9,6 +9,7 @@ import { AppConfigService } from './config/app.config';
 import { TenantPermissionsGuard } from '@common/guards/tenant-permissions.guard';
 import { JwtService } from '@nestjs/jwt';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { UsersService } from '@modules/access-control/users/users.service';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
@@ -40,7 +41,11 @@ async function bootstrap(): Promise<void> {
   });
 
   app.useGlobalGuards(
-    new TenantPermissionsGuard(app.get(Reflector), app.get(JwtService)),
+    new TenantPermissionsGuard(
+      app.get(Reflector),
+      app.get(JwtService),
+      app.get(UsersService),
+    ),
   );
 
   app.useGlobalInterceptors(

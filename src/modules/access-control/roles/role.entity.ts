@@ -18,7 +18,7 @@ export class Role extends BaseEntity {
   @Column({ name: 'company_id', nullable: true, type: 'uuid' })
   companyId!: string | null;
 
-  @Column({ unique: true, length: 255 })
+  @Column({ length: 255 })
   name!: string;
 
   @Column({ type: 'text', nullable: true })

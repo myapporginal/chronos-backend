@@ -17,6 +17,16 @@ export class DefaultsPermissions1776550801422 implements Seeder {
         name: 'save:users',
         description: 'Guardar usuarios',
       },
+      {
+        id: '7b7399a0-5943-4eed-a080-1969cd2fa350',
+        name: 'view:roles:own-company',
+        description: 'Ver roles y permisos de la empresa',
+      },
+      {
+        id: '4688a5e9-4f9b-481d-b8c1-bc6a346bcf3c',
+        name: 'save:roles:own-company',
+        description: 'Guardar roles y permisos de la empresa',
+      },
 
       {
         id: 'f2e45e7b-0d41-47d2-8d5e-c9b1a072002e',

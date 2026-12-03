@@ -6,6 +6,7 @@ import { PERMISSIONS_KEY } from '../decorators/require-permissions.decorator';
 import { UnauthorizedException } from '@common/exceptions/unauthorized.exception';
 import { ForbiddenException } from '@common/exceptions/forbidden.exception';
 import { IS_PUBLIC_KEY } from '@common/decorators/is-public-route.decorator';
+import { UsersService } from '@modules/access-control/users/users.service';
 
 // Extends the User interface to include the companyId and role
 export interface RequestWithUser extends Request {
@@ -18,6 +19,7 @@ export class TenantPermissionsGuard implements CanActivate {
   constructor(
     private reflector: Reflector,
     private jwtService: JwtService,
+    private usersService: UsersService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -58,10 +60,25 @@ export class TenantPermissionsGuard implements CanActivate {
     }
 
     // 2. Multitenancy validation
-    const tenantId = user.tenant_id;
+    const currentUser = await this.usersService.findOneById(user.sub);
+    if (!currentUser.isActive || !currentUser.role?.isActive) {
+      throw new UnauthorizedException();
+    }
+
+    const tenantId = currentUser.companyId;
     if (!tenantId) {
       throw new ForbiddenException();
     }
+
+    const currentScopes =
+      currentUser.role.rolePermissions
+        ?.filter(
+          (rolePermission) =>
+            rolePermission.enabled && rolePermission.permission?.isActive,
+        )
+        .map((rolePermission) => rolePermission.permission.name) ?? [];
+    user = { ...user, tenant_id: tenantId, scopes: currentScopes };
+    request.user = user;
 
     // Inject tenant context into request for downstream use
     request.tenantId = tenantId;
@@ -71,7 +88,7 @@ export class TenantPermissionsGuard implements CanActivate {
       return true; // Route is protected for tenant users, but requires no specific permission
     }
 
-    const userScopes = user.scopes || [];
+    const userScopes = currentScopes;
 
     // Check if the user has all the required permissions
     const hasPermission = requiredPermissions.every((permission) =>
