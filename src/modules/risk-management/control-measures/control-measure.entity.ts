@@ -21,7 +21,12 @@ export class ControlMeasure extends BaseEntity {
   @Column({ name: 'responsible_employee_id', type: 'uuid', nullable: true })
   responsibleEmployeeId!: string | null;
 
-  @Column({ name: 'responsible_name', length: 180, nullable: true })
+  @Column({
+    name: 'responsible_name',
+    type: 'varchar',
+    length: 180,
+    nullable: true,
+  })
   responsibleName!: string | null;
 
   @Column({
