@@ -18,6 +18,7 @@ import { ControlMeasureModule } from './control-measures/control-measure.module'
           { path: '', module: HazardFamiliesModule },
           { path: '', module: HazardsModule },
           { path: '', module: RiskAssessmentModule },
+          { path: '', module: ControlMeasureModule },
         ],
       },
     ]),
