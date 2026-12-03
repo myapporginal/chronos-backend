@@ -1,4 +1,5 @@
 import { RolesService } from './roles.service';
+import { RoleEnum } from './role.entity';
 
 describe('RolesService', () => {
   const roleRepository = {
@@ -30,6 +31,21 @@ describe('RolesService', () => {
         { name: 'Administrador', permission_ids: [] },
         'a17dc6dd-d21c-4586-a113-64534909dd15',
       ),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+  });
+
+  it('keeps the super admin role protected from global edits', async () => {
+    roleRepository.findOne.mockResolvedValue({
+      id: RoleEnum.SUPER_ADMIN,
+      companyId: null,
+    });
+
+    await expect(
+      service.saveGlobal(RoleEnum.SUPER_ADMIN, {
+        name: 'Super Admin',
+        permission_ids: [],
+      }),
     ).rejects.toMatchObject({ status: 403 });
     expect(dataSource.transaction).not.toHaveBeenCalled();
   });

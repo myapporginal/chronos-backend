@@ -29,6 +29,7 @@ import {
   LoginApiResponseDto,
   MeApiResponseDto,
 } from './dtos/auth-response.dto';
+import { AllowPlatformAccess } from '@common/decorators/allow-platform-access.decorator';
 
 @ApiTags('Autenticación')
 @Controller('auth')
@@ -68,6 +69,7 @@ export class AuthController {
   }
 
   @Get('me')
+  @AllowPlatformAccess()
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Obtener el perfil de la sesión actual' })
   @ApiOkResponse({ type: MeApiResponseDto })

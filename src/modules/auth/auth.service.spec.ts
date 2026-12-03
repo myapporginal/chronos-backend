@@ -1,4 +1,5 @@
 import * as bcrypt from 'bcrypt';
+import { instanceToPlain } from 'class-transformer';
 import { AuthService } from './auth.service';
 
 jest.mock('bcrypt', () => ({
@@ -59,6 +60,36 @@ describe('AuthService', () => {
     });
   });
 
+  it('adds every active Super Admin permission to the JWT scopes', async () => {
+    const scopes = [
+      'show:users:global',
+      'save:users:global',
+      'view:roles:global',
+      'save:roles:global',
+    ];
+    usersService.findOneByEmail.mockResolvedValue({
+      ...user,
+      companyId: null,
+      role: {
+        ...user.role,
+        rolePermissions: scopes.map((name) => ({
+          enabled: true,
+          permission: { name, isActive: true },
+        })),
+      },
+    });
+    jest.mocked(bcrypt.compare).mockResolvedValue(true as never);
+    jwtService.signAsync.mockResolvedValue('token');
+
+    await service.signIn(user.email, 'secret');
+
+    expect(jwtService.signAsync).toHaveBeenCalledWith({
+      sub: user.id,
+      tenant_id: null,
+      scopes,
+    });
+  });
+
   it('loads the current user by the UUID stored in the token', async () => {
     usersService.findOneById.mockResolvedValue(user);
 
@@ -97,5 +128,28 @@ describe('AuthService', () => {
 
     await expect(service.signIn(user.email, 'secret')).rejects.toBeDefined();
     expect(jwtService.signAsync).not.toHaveBeenCalled();
+  });
+
+  it('serializes a platform profile with an explicit null company', async () => {
+    usersService.findOneById.mockResolvedValue({
+      ...user,
+      companyId: null,
+      role: {
+        ...user.role,
+        rolePermissions: [
+          {
+            enabled: true,
+            permission: { name: 'view:roles:global', isActive: true },
+          },
+        ],
+      },
+    });
+
+    const result = instanceToPlain(await service.me(user.id));
+
+    expect(result).toMatchObject({
+      company_id: null,
+      scopes: ['view:roles:global'],
+    });
   });
 });

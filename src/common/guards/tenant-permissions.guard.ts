@@ -7,10 +7,17 @@ import { UnauthorizedException } from '@common/exceptions/unauthorized.exception
 import { ForbiddenException } from '@common/exceptions/forbidden.exception';
 import { IS_PUBLIC_KEY } from '@common/decorators/is-public-route.decorator';
 import { UsersService } from '@modules/access-control/users/users.service';
+import { ALLOW_PLATFORM_ACCESS_KEY } from '@common/decorators/allow-platform-access.decorator';
+import { PLATFORM_ONLY_KEY } from '@common/decorators/platform-only.decorator';
 
 // Extends the User interface to include the companyId and role
 export interface RequestWithUser extends Request {
-  user: { sub: string; tenant_id: string; scopes: string[] };
+  user: {
+    sub: string;
+    tenant_id: string | null;
+    role_id?: string;
+    scopes: string[];
+  };
   tenantId: string | null;
 }
 
@@ -36,6 +43,15 @@ export class TenantPermissionsGuard implements CanActivate {
     if (publicRoutes) {
       return true;
     }
+
+    const allowPlatformAccess = this.reflector.getAllAndOverride<boolean>(
+      ALLOW_PLATFORM_ACCESS_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+    const platformOnly = this.reflector.getAllAndOverride<boolean>(
+      PLATFORM_ONLY_KEY,
+      [context.getHandler(), context.getClass()],
+    );
 
     const request = context.switchToHttp().getRequest<RequestWithUser>();
 
@@ -66,9 +82,6 @@ export class TenantPermissionsGuard implements CanActivate {
     }
 
     const tenantId = currentUser.companyId;
-    if (!tenantId) {
-      throw new ForbiddenException();
-    }
 
     const currentScopes =
       currentUser.role.rolePermissions
@@ -77,11 +90,28 @@ export class TenantPermissionsGuard implements CanActivate {
             rolePermission.enabled && rolePermission.permission?.isActive,
         )
         .map((rolePermission) => rolePermission.permission.name) ?? [];
-    user = { ...user, tenant_id: tenantId, scopes: currentScopes };
+    user = {
+      ...user,
+      tenant_id: tenantId,
+      role_id: currentUser.role.id,
+      scopes: currentScopes,
+    };
     request.user = user;
 
     // Inject tenant context into request for downstream use
     request.tenantId = tenantId;
+
+    if (platformOnly && tenantId) {
+      throw new ForbiddenException();
+    }
+
+    if (!tenantId) {
+      const hasExplicitPlatformPolicy =
+        allowPlatformAccess || Boolean(requiredPermissions?.length);
+      if (!hasExplicitPlatformPolicy) {
+        throw new ForbiddenException();
+      }
+    }
 
     // 3. Scope / Permission validation
     if (!requiredPermissions || requiredPermissions.length === 0) {

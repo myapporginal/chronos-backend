@@ -18,7 +18,7 @@ export class MeDto {
   id!: string;
 
   @Expose({ name: 'company_id' })
-  companyId!: string;
+  companyId!: string | null;
 
   @Expose()
   email!: string;

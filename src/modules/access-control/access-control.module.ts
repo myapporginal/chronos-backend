@@ -6,13 +6,17 @@ import { RolePermission } from './role-permissions/role-permission.entity';
 import { Role } from './roles/role.entity';
 import { RolesController } from './roles/roles.controller';
 import { RolesService } from './roles/roles.service';
+import { User } from './users/user.entity';
+import { Company } from '@modules/organization-structure/companies/companies.entity';
+import { PlatformAccessController } from './platform-access.controller';
+import { PlatformUsersService } from './users/platform-users.service';
 
 @Module({
   imports: [
     UsersModule,
-    TypeOrmModule.forFeature([Role, Permission, RolePermission]),
+    TypeOrmModule.forFeature([Role, Permission, RolePermission, User, Company]),
   ],
-  controllers: [RolesController],
-  providers: [RolesService],
+  controllers: [RolesController, PlatformAccessController],
+  providers: [RolesService, PlatformUsersService],
 })
 export class AccessControlModule {}

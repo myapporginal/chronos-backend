@@ -9,13 +9,33 @@ export class DefaultsPermissions1776550801422 implements Seeder {
     const permissions: Partial<Permission>[] = [
       {
         id: 'a6675003-70bf-43d1-892e-f6862c60afcc',
-        name: 'show:users',
-        description: 'Ver usuarios',
+        name: 'show:users:global',
+        description: 'Ver usuarios de toda la aplicación',
       },
       {
         id: '4ed0b348-f6f5-433f-8ef9-63dd3b818958',
-        name: 'save:users',
-        description: 'Guardar usuarios',
+        name: 'save:users:global',
+        description: 'Administrar usuarios de toda la aplicación',
+      },
+      {
+        id: '9adce3a8-7314-4f21-a76e-b093e2fa5e03',
+        name: 'show:users:own-company',
+        description: 'Ver usuarios de la empresa',
+      },
+      {
+        id: '9adce3a8-7314-4f21-a76e-b093e2fa5e04',
+        name: 'save:users:own-company',
+        description: 'Administrar usuarios de la empresa',
+      },
+      {
+        id: '9adce3a8-7314-4f21-a76e-b093e2fa5e01',
+        name: 'view:roles:global',
+        description: 'Ver roles globales de la aplicación',
+      },
+      {
+        id: '9adce3a8-7314-4f21-a76e-b093e2fa5e02',
+        name: 'save:roles:global',
+        description: 'Administrar roles globales de la aplicación',
       },
       {
         id: '7b7399a0-5943-4eed-a080-1969cd2fa350',

@@ -8,7 +8,7 @@ import { randomUUID } from 'crypto';
 import { Brackets, DataSource, In, IsNull, Repository } from 'typeorm';
 import { Permission } from '../permissions/permission.entity';
 import { RolePermission } from '../role-permissions/role-permission.entity';
-import { Role } from './role.entity';
+import { Role, RoleEnum } from './role.entity';
 import { SaveRoleDto } from './dtos/save-role.dto';
 
 export interface PermissionResponse {
@@ -46,6 +46,27 @@ export class RolesService {
 
     return permissions.map((permission) =>
       this.toPermissionResponse(permission),
+    );
+  }
+
+  async listGlobalPermissions(): Promise<PermissionResponse[]> {
+    const permissions = await this.permissionRepository.find({
+      where: { companyId: IsNull(), isActive: true },
+      order: { name: 'ASC' },
+    });
+    return permissions.map((permission) =>
+      this.toPermissionResponse(permission),
+    );
+  }
+
+  async listGlobalRoles(): Promise<RoleResponse[]> {
+    const roles = await this.roleRepository.find({
+      where: { companyId: IsNull(), isActive: true },
+      relations: { rolePermissions: { permission: true }, users: true },
+      order: { name: 'ASC' },
+    });
+    return roles.map((role) =>
+      this.toRoleResponse(role, role.id !== RoleEnum.SUPER_ADMIN),
     );
   }
 
@@ -167,6 +188,72 @@ export class RolesService {
     return this.findTenantRole(id, tenantId);
   }
 
+  async saveGlobal(id: string, dto: SaveRoleDto): Promise<RoleResponse> {
+    const existing = await this.roleRepository.findOne({ where: { id } });
+    if (existing?.companyId || existing?.id === RoleEnum.SUPER_ADMIN) {
+      throw new ForbiddenException(
+        'Este rol no se puede administrar desde la configuración global.',
+      );
+    }
+
+    const permissions = dto.permission_ids.length
+      ? await this.permissionRepository.find({
+          where: {
+            id: In(dto.permission_ids),
+            companyId: IsNull(),
+            isActive: true,
+          },
+        })
+      : [];
+    if (permissions.length !== dto.permission_ids.length) {
+      throw new ValidationException([
+        {
+          field: 'permission_ids',
+          message: 'Uno o más permisos globales no están disponibles.',
+        },
+      ]);
+    }
+
+    const duplicatedName = await this.roleRepository
+      .createQueryBuilder('role')
+      .where('LOWER(role.name) = LOWER(:name)', { name: dto.name })
+      .andWhere('role.company_id IS NULL')
+      .andWhere('role.id != :id', { id })
+      .getOne();
+    if (duplicatedName) {
+      throw new ConflictException(undefined, [
+        { field: 'name', message: 'Ya existe un rol global con este nombre.' },
+      ]);
+    }
+
+    await this.dataSource.transaction(async (manager) => {
+      const role = manager.create(Role, {
+        ...(existing ?? {}),
+        id,
+        companyId: null,
+        name: dto.name,
+        description: dto.description ?? null,
+        isActive: true,
+      });
+      await manager.save(Role, role);
+      await manager.delete(RolePermission, { roleId: id });
+      if (permissions.length) {
+        await manager.save(
+          RolePermission,
+          permissions.map((permission) =>
+            manager.create(RolePermission, {
+              id: randomUUID(),
+              roleId: id,
+              permissionId: permission.id,
+              enabled: true,
+            }),
+          ),
+        );
+      }
+    });
+    return this.findGlobalRole(id);
+  }
+
   async delete(id: string, tenantId: string): Promise<void> {
     const role = await this.roleRepository.findOne({
       where: { id },
@@ -176,6 +263,23 @@ export class RolesService {
     if (role.users.length) {
       throw new ConflictException(
         'No puedes eliminar un rol que todavía tiene personas asignadas.',
+      );
+    }
+    await this.roleRepository.softDelete(id);
+  }
+
+  async deleteGlobal(id: string): Promise<void> {
+    if (id === RoleEnum.SUPER_ADMIN) {
+      throw new ForbiddenException('El rol Super Admin está protegido.');
+    }
+    const role = await this.roleRepository.findOne({
+      where: { id, companyId: IsNull() },
+      relations: { users: true },
+    });
+    if (!role) throw new NotFoundException();
+    if (role.users.length) {
+      throw new ConflictException(
+        'No puedes eliminar un rol que todavía tiene usuarios asignados.',
       );
     }
     await this.roleRepository.softDelete(id);
@@ -193,7 +297,19 @@ export class RolesService {
     return this.toRoleResponse(role);
   }
 
-  private toRoleResponse(role: Role): RoleResponse {
+  private async findGlobalRole(id: string): Promise<RoleResponse> {
+    const role = await this.roleRepository.findOne({
+      where: { id, companyId: IsNull() },
+      relations: { rolePermissions: { permission: true }, users: true },
+    });
+    if (!role) throw new NotFoundException();
+    return this.toRoleResponse(role, true);
+  }
+
+  private toRoleResponse(
+    role: Role,
+    editable = role.companyId !== null,
+  ): RoleResponse {
     const roleWithCount = role as Role & { userCount?: number };
     return {
       id: role.id,
@@ -209,7 +325,7 @@ export class RolesService {
         )
         .sort((left, right) => left.name.localeCompare(right.name)),
       user_count: roleWithCount.userCount ?? role.users?.length ?? 0,
-      editable: role.companyId !== null,
+      editable,
     };
   }
 
