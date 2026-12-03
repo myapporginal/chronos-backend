@@ -46,6 +46,7 @@ import { MedicalEvaluationEvidence } from './medical-evaluations/entities/medica
 import { MedicalEvaluationRevision } from './medical-evaluations/entities/medical-evaluation-revision.entity';
 import { MedicalEvaluationController } from './medical-evaluations/medical-evaluation.controller';
 import { MedicalEvaluationService } from './medical-evaluations/medical-evaluation.service';
+import { ControlMeasure } from '@modules/risk-management/control-measures/control-measure.entity';
 
 @Module({
   imports: [
@@ -70,6 +71,7 @@ import { MedicalEvaluationService } from './medical-evaluations/medical-evaluati
       MedicalEvaluation,
       MedicalEvaluationEvidence,
       MedicalEvaluationRevision,
+      ControlMeasure,
     ]),
     CompaniesModule,
     PrivateStorageModule,

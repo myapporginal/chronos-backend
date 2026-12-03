@@ -14,6 +14,7 @@ export enum PlanActivitySource {
   MANUAL = 'manual',
   TRAINING = 'training',
   PRIORITY_RISK = 'priority_risk',
+  CONTROL_MEASURE = 'control_measure',
 }
 
 export const ANNUAL_PLAN_DECLARATION_VERSION = 'annual-plan-v1';

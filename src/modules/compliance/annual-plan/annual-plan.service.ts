@@ -3,7 +3,11 @@ import { NotFoundException } from '@common/exceptions/not-found.exception';
 import { ValidationException } from '@common/exceptions/validation.exception';
 import { Company } from '@modules/organization-structure/companies/companies.entity';
 import { Employee } from '@modules/organization-structure/employees/employee.entity';
-import { InterventionLevel } from '@modules/risk-management/common/utils/enums';
+import {
+  ControlStatus,
+  InterventionLevel,
+} from '@modules/risk-management/common/utils/enums';
+import { ControlMeasure } from '@modules/risk-management/control-measures/control-measure.entity';
 import { RiskAssessment } from '@modules/risk-management/risk-assessment/risk-assessment.entity';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -56,6 +60,8 @@ export class AnnualPlanService {
     private readonly trainingRepository: Repository<SstTraining>,
     @InjectRepository(RiskAssessment)
     private readonly riskRepository: Repository<RiskAssessment>,
+    @InjectRepository(ControlMeasure)
+    private readonly controlMeasureRepository: Repository<ControlMeasure>,
     @InjectRepository(LegalRepresentative)
     private readonly representativeRepository: Repository<LegalRepresentative>,
     @InjectRepository(Company)
@@ -67,8 +73,8 @@ export class AnnualPlanService {
 
   async getOverview(companyId: string, userId: string, requestedYear?: number) {
     const year = this.validateYear(requestedYear ?? new Date().getFullYear());
-    const [plan, workers, trainings, risks, representative] = await Promise.all(
-      [
+    const [plan, workers, trainings, measures, representative] =
+      await Promise.all([
         this.planRepository.findOne({
           where: { companyId, year },
           relations: {
@@ -93,20 +99,22 @@ export class AnnualPlanService {
             ),
           },
         }),
-        this.riskRepository.find({
+        this.controlMeasureRepository.find({
           where: {
             companyId,
-            interventionLevel: In([InterventionLevel.I, InterventionLevel.II]),
+            dueDate: Between(`${year}-01-01`, `${year}-12-31`),
           },
-          relations: { hazard: true, responsible: true },
-          order: { nr: 'DESC' },
+          relations: {
+            riskAssessment: { hazard: true },
+            responsible: true,
+          },
+          order: { dueDate: 'ASC' },
         }),
         this.representativeRepository.findOne({
           where: { companyId },
           relations: { user: true },
         }),
-      ],
-    );
+      ]);
 
     const activities = plan?.activities ?? [];
     const evaluation = evaluateAnnualPlan(activities);
@@ -131,14 +139,14 @@ export class AnnualPlanService {
               ),
           )
           .map((training) => this.trainingSuggestion(training)),
-        ...risks
+        ...measures
           .filter(
-            (risk) =>
+            (measure) =>
               !incorporated.has(
-                `${PlanActivitySource.PRIORITY_RISK}:${risk.id}`,
+                `${PlanActivitySource.CONTROL_MEASURE}:${measure.id}`,
               ),
           )
-          .map((risk) => this.riskSuggestion(risk, year)),
+          .map((measure) => this.controlMeasureSuggestion(measure)),
       ],
       workers: workers.map((worker) => ({
         id: worker.id,
@@ -280,9 +288,11 @@ export class AnnualPlanService {
     dto: IncorporateSuggestionDto,
   ) {
     if (
-      ![PlanActivitySource.TRAINING, PlanActivitySource.PRIORITY_RISK].includes(
-        source,
-      )
+      ![
+        PlanActivitySource.TRAINING,
+        PlanActivitySource.PRIORITY_RISK,
+        PlanActivitySource.CONTROL_MEASURE,
+      ].includes(source)
     ) {
       throw new ValidationException([
         { field: 'source', message: 'La sugerencia no es válida.' },
@@ -298,7 +308,13 @@ export class AnnualPlanService {
     const suggestion =
       source === PlanActivitySource.TRAINING
         ? await this.requireTrainingSuggestion(companyId, year, sourceId)
-        : await this.requireRiskSuggestion(companyId, year, sourceId);
+        : source === PlanActivitySource.CONTROL_MEASURE
+          ? await this.requireControlMeasureSuggestion(
+              companyId,
+              year,
+              sourceId,
+            )
+          : await this.requireRiskSuggestion(companyId, year, sourceId);
     await this.dataSource.transaction(async (manager) => {
       const plans = manager.getRepository(AnnualPlan);
       const lockedPlan = await plans.findOneOrFail({
@@ -569,14 +585,14 @@ export class AnnualPlanService {
     };
   }
 
-  private riskSuggestion(risk: RiskAssessment, year: number) {
+  private controlMeasureSuggestion(measure: ControlMeasure) {
     return {
-      source: PlanActivitySource.PRIORITY_RISK,
-      source_id: risk.id,
-      title: `Implementar medida para ${risk.hazard.name}`,
-      objective: `Reducir la exposición al peligro ${risk.hazard.name} en ${risk.processName}.`,
-      reason: `Riesgo prioritario nivel ${risk.interventionLevel}.`,
-      suggested_due_date: `${year}-12-31`,
+      source: PlanActivitySource.CONTROL_MEASURE,
+      source_id: measure.id,
+      title: `Ejecutar medida: ${measure.riskAssessment.hazard.name}`,
+      objective: measure.description,
+      reason: `Medida ${this.hierarchyLabel(measure.hierarchyLevel)} definida para un riesgo de la matriz.`,
+      suggested_due_date: measure.dueDate,
     };
   }
 
@@ -633,6 +649,54 @@ export class AnnualPlanService {
       status: PlanActivityStatus.PLANNED,
       completionDate: null,
     };
+  }
+
+  private async requireControlMeasureSuggestion(
+    companyId: string,
+    year: number,
+    id: string,
+  ) {
+    const measure = await this.controlMeasureRepository.findOne({
+      where: { id, companyId },
+      relations: {
+        riskAssessment: { hazard: true },
+        responsible: true,
+      },
+    });
+    if (!measure || !measure.dueDate.startsWith(`${year}-`)) {
+      throw new NotFoundException();
+    }
+    const responsibleName =
+      measure.responsibleName ??
+      (measure.responsible
+        ? `${measure.responsible.firstName} ${measure.responsible.lastName}`.trim()
+        : 'Por asignar');
+    return {
+      title: `Ejecutar medida: ${measure.riskAssessment.hazard.name}`,
+      objective: measure.description,
+      goal: 'Ejecutar la medida y conservar su evidencia de implementación.',
+      responsibleName,
+      resources: `Recursos para medida de ${this.hierarchyLabel(measure.hierarchyLevel)}.`,
+      startDate: `${year}-01-01`,
+      dueDate: measure.dueDate,
+      status:
+        measure.status === ControlStatus.COMPLETED
+          ? PlanActivityStatus.COMPLETED
+          : measure.status === ControlStatus.IN_PROGRESS
+            ? PlanActivityStatus.IN_PROGRESS
+            : PlanActivityStatus.PLANNED,
+      completionDate: measure.completionDate,
+    };
+  }
+
+  private hierarchyLabel(value: ControlMeasure['hierarchyLevel']): string {
+    return {
+      elimination: 'eliminación',
+      substitution: 'sustitución',
+      engineering: 'control de ingeniería',
+      administrative: 'control administrativo',
+      ppe: 'elementos de protección personal',
+    }[value];
   }
 
   private toPlanView(plan: AnnualPlan, overdueIds: string[]) {
