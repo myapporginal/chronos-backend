@@ -47,6 +47,7 @@ import { MedicalEvaluationRevision } from './medical-evaluations/entities/medica
 import { MedicalEvaluationController } from './medical-evaluations/medical-evaluation.controller';
 import { MedicalEvaluationService } from './medical-evaluations/medical-evaluation.service';
 import { ControlMeasure } from '@modules/risk-management/control-measures/control-measure.entity';
+import { StandardsController } from './standards/standards.controller';
 
 @Module({
   imports: [
@@ -85,6 +86,7 @@ import { ControlMeasure } from '@modules/risk-management/control-measures/contro
     PublicTrainingAttendanceController,
     AnnualPlanController,
     MedicalEvaluationController,
+    StandardsController,
   ],
   providers: [
     ResponsibleSstService,

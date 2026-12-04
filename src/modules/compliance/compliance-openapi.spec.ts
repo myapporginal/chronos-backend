@@ -15,6 +15,7 @@ import {
   EmptyApiResponseDto,
   LegalRepresentativeSavedApiResponseDto,
 } from './legal-representative/dtos/legal-representative-response.dto';
+import { ArticleNineStandardsApiResponseDto } from './standards/dtos/standard-response.dto';
 
 describe('Compliance OpenAPI response schemas', () => {
   it('generates schemas for every compliance response envelope', () => {
@@ -32,6 +33,7 @@ describe('Compliance OpenAPI response schemas', () => {
       DesignationLetterApiResponseDto,
       DesignationStateApiResponseDto,
       EmptyApiResponseDto,
+      ArticleNineStandardsApiResponseDto,
     ];
 
     expect(() => {
