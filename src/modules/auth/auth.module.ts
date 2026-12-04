@@ -9,12 +9,14 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { User } from '@modules/access-control/users/user.entity';
 import { Company } from '@modules/organization-structure/companies/companies.entity';
 import { CompaniesModule } from '@modules/organization-structure/companies/companies.module';
+import { ComplianceCyclesModule } from '@modules/compliance/cycles/compliance-cycles.module';
 
 @Module({
   imports: [
     UsersModule,
     CustomConfigModule,
     CompaniesModule,
+    ComplianceCyclesModule,
     TypeOrmModule.forFeature([User, Company]),
     JwtModule.registerAsync({
       useFactory: (appConfigService: AppConfigService) => ({

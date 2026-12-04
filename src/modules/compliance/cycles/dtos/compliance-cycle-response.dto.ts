@@ -1,0 +1,52 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ComplianceCycleStatus,
+  StandardPreparationStatus,
+  StandardSelfAssessmentStatus,
+} from '../types/compliance-cycle.types';
+
+class ApplicabilityVersionResponseDto {
+  @ApiProperty() version!: number;
+  @ApiProperty() employee_count!: number;
+  @ApiProperty() risk_class!: number;
+  @ApiProperty() applicable_article!: number;
+  @ApiProperty() applicable_standard_count!: number;
+  @ApiProperty({ type: String, format: 'date-time' }) effective_from!: Date;
+  @ApiPropertyOptional({ type: String, format: 'date-time', nullable: true })
+  effective_to!: Date | null;
+}
+
+class StandardAssessmentResponseDto {
+  @ApiProperty() standard_code!: string;
+  @ApiProperty({ enum: StandardPreparationStatus })
+  preparation_status!: StandardPreparationStatus;
+  @ApiProperty({ enum: StandardSelfAssessmentStatus })
+  self_assessment_status!: StandardSelfAssessmentStatus;
+  @ApiPropertyOptional({ nullable: true }) observation!: string | null;
+  @ApiPropertyOptional({ type: String, format: 'date-time', nullable: true })
+  reviewed_at!: Date | null;
+  @ApiProperty({ type: String, format: 'date-time' }) updated_at!: Date;
+}
+
+export class ComplianceCycleResponseDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() year!: number;
+  @ApiProperty({ enum: ComplianceCycleStatus }) status!: ComplianceCycleStatus;
+  @ApiProperty({ type: String, format: 'date' }) start_date!: string;
+  @ApiProperty({ type: String, format: 'date' }) end_date!: string;
+  @ApiProperty({ type: ApplicabilityVersionResponseDto })
+  current_applicability!: ApplicabilityVersionResponseDto;
+  @ApiProperty({ type: [ApplicabilityVersionResponseDto] })
+  applicability_history!: ApplicabilityVersionResponseDto[];
+  @ApiProperty({ type: [StandardAssessmentResponseDto] })
+  assessments!: StandardAssessmentResponseDto[];
+}
+
+export class ComplianceCycleApiResponseDto {
+  @ApiProperty() status!: number;
+  @ApiProperty() detail!: string;
+  @ApiProperty({ type: ComplianceCycleResponseDto })
+  data!: ComplianceCycleResponseDto;
+  @ApiProperty({ type: Object, nullable: true, example: null }) metadata!: null;
+  @ApiProperty({ type: Object, nullable: true, example: null }) errors!: null;
+}

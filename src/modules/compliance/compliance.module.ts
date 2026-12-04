@@ -48,6 +48,7 @@ import { MedicalEvaluationController } from './medical-evaluations/medical-evalu
 import { MedicalEvaluationService } from './medical-evaluations/medical-evaluation.service';
 import { ControlMeasure } from '@modules/risk-management/control-measures/control-measure.entity';
 import { StandardsController } from './standards/standards.controller';
+import { ComplianceCyclesModule } from './cycles/compliance-cycles.module';
 
 @Module({
   imports: [
@@ -76,6 +77,7 @@ import { StandardsController } from './standards/standards.controller';
     ]),
     CompaniesModule,
     PrivateStorageModule,
+    ComplianceCyclesModule,
   ],
   controllers: [
     ResponsibleSstController,

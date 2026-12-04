@@ -72,7 +72,11 @@ export class CompaniesController {
 
     return {
       detail: 'Perfil de empresa actualizado correctamente.',
-      data: await this.companiesService.updateCurrentProfile(req.tenantId, dto),
+      data: await this.companiesService.updateCurrentProfile(
+        req.tenantId,
+        req.user.sub,
+        dto,
+      ),
     };
   }
 

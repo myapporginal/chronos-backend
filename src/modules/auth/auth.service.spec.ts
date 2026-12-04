@@ -36,10 +36,12 @@ describe('AuthService', () => {
     findOneById: jest.fn(),
   };
   const jwtService = { signAsync: jest.fn() };
+  const complianceCycleService = { synchronizeCurrent: jest.fn() };
   const service = new AuthService(
     usersService as never,
     {} as never,
     jwtService as never,
+    complianceCycleService as never,
   );
 
   beforeEach(() => {

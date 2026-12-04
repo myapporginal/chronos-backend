@@ -7,12 +7,14 @@ import { ApplicabilityService } from './services/applicability.service';
 import { CompanyProfileResponseDto } from './dtos/company-profile-response.dto';
 import { UpdateCompanyProfileDto } from './dtos/update-company-profile.dto';
 import { ConflictException } from '@common/exceptions/conflict.exception';
+import { ComplianceCycleService } from '@modules/compliance/cycles/compliance-cycle.service';
 
 @Injectable()
 export class CompaniesService extends BaseCrudService<Company> {
   constructor(
     @InjectRepository(Company) repository: Repository<Company>,
     private readonly applicabilityService: ApplicabilityService,
+    private readonly complianceCycleService: ComplianceCycleService,
   ) {
     super(repository);
   }
@@ -33,6 +35,7 @@ export class CompaniesService extends BaseCrudService<Company> {
 
   async updateCurrentProfile(
     companyId: string,
+    userId: string,
     dto: UpdateCompanyProfileDto,
   ): Promise<CompanyProfileResponseDto> {
     const company = await this.findById(companyId);
@@ -66,6 +69,7 @@ export class CompaniesService extends BaseCrudService<Company> {
     });
 
     const savedCompany = await this.repository.save(company);
+    await this.complianceCycleService.synchronizeCurrent(companyId, userId);
 
     return {
       company: savedCompany,

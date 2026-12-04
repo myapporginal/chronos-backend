@@ -9,6 +9,7 @@ import { Company } from '@modules/organization-structure/companies/companies.ent
 import { User } from '@modules/access-control/users/user.entity';
 import { RoleEnum } from '@modules/access-control/roles/role.entity';
 import { DataSource } from 'typeorm';
+import { ComplianceCycleService } from '@modules/compliance/cycles/compliance-cycle.service';
 
 @Injectable()
 export class AuthService {
@@ -16,6 +17,7 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly dataSource: DataSource,
     private readonly jwtService: JwtService,
+    private readonly complianceCycleService: ComplianceCycleService,
   ) {}
 
   async signIn(email: string, password: string) {
@@ -44,7 +46,7 @@ export class AuthService {
   }
 
   async register(company: Company, user: User): Promise<User> {
-    return await this.dataSource.transaction(async (manager) => {
+    const savedUser = await this.dataSource.transaction(async (manager) => {
       const savedCompany = await manager.save(Company, company);
 
       user.companyId = savedCompany.id;
@@ -53,6 +55,12 @@ export class AuthService {
 
       return await manager.save(User, user);
     });
+
+    await this.complianceCycleService.synchronizeCurrent(
+      savedUser.companyId!,
+      savedUser.id,
+    );
+    return savedUser;
   }
 
   async me(userId: string): Promise<MeDto> {
