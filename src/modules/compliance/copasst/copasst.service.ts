@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Injectable } from '@nestjs/common';
 import { DataSource, In, Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
+import { committeeWriteLock } from '../committee-write-lock';
 import {
   CreateCopasstCommitmentDto,
   CreateCopasstMeetingDto,
@@ -49,6 +50,10 @@ import { CopasstPeriod } from './entities/copasst-period.entity';
 import { CopasstReport } from './entities/copasst-report.entity';
 import { CopasstTraining } from './entities/copasst-training.entity';
 import { CopasstVotingTokenService } from './copasst-voting-token.service';
+
+const COPASST_PERIOD_WRITE_LOCK = committeeWriteLock('copasst_periods');
+const COPASST_ELECTOR_WRITE_LOCK = committeeWriteLock('copasst_electors');
+const COPASST_MEETING_WRITE_LOCK = committeeWriteLock('copasst_meetings');
 
 @Injectable()
 export class CopasstService {
@@ -125,7 +130,7 @@ export class CopasstService {
       const periods = manager.getRepository(CopasstPeriod);
       const period = await periods.findOne({
         where: { id: periodId, companyId },
-        lock: { mode: 'pessimistic_write' },
+        lock: COPASST_PERIOD_WRITE_LOCK,
       });
       if (!period) throw new NotFoundException();
       this.assertStatus(period, CopasstPeriodStatus.DRAFT);
@@ -193,7 +198,7 @@ export class CopasstService {
       const period = await manager.getRepository(CopasstPeriod).findOne({
         where: { id: periodId, companyId },
         relations: { electors: true },
-        lock: { mode: 'pessimistic_write' },
+        lock: COPASST_PERIOD_WRITE_LOCK,
       });
       if (!period) throw new NotFoundException();
       this.assertStatus(period, CopasstPeriodStatus.CALL_OPEN);
@@ -244,7 +249,7 @@ export class CopasstService {
       const period = await periods.findOne({
         where: { id: periodId, companyId },
         relations: { electors: true, candidates: true },
-        lock: { mode: 'pessimistic_write' },
+        lock: COPASST_PERIOD_WRITE_LOCK,
       });
       if (!period) throw new NotFoundException();
       this.assertStatus(period, CopasstPeriodStatus.CALL_OPEN);
@@ -282,7 +287,7 @@ export class CopasstService {
   }
 
   async previewBallot(token: string) {
-    const elector = await this.findElectorByToken(token, false);
+    const elector = await this.findElectorByToken(token);
     this.assertTokenUsable(elector);
     const period = elector.period;
     return {
@@ -303,7 +308,7 @@ export class CopasstService {
       const elector = await electors.findOne({
         where: { tokenHash: this.tokenService.hash(token) },
         relations: { period: { candidates: true } },
-        lock: { mode: 'pessimistic_write' },
+        lock: COPASST_ELECTOR_WRITE_LOCK,
       });
       if (!elector) throw new NotFoundException();
       this.assertTokenUsable(elector);
@@ -364,7 +369,7 @@ export class CopasstService {
       const period = await periods.findOne({
         where: { id: periodId, companyId },
         relations: { electors: true },
-        lock: { mode: 'pessimistic_write' },
+        lock: COPASST_PERIOD_WRITE_LOCK,
       });
       if (!period) throw new NotFoundException();
       this.assertStatus(period, CopasstPeriodStatus.CALL_OPEN);
@@ -425,7 +430,7 @@ export class CopasstService {
       const period = await periods.findOne({
         where: { id: periodId, companyId },
         relations: { electors: true, candidates: true },
-        lock: { mode: 'pessimistic_write' },
+        lock: COPASST_PERIOD_WRITE_LOCK,
       });
       if (!period) throw new NotFoundException();
       this.assertStatus(period, CopasstPeriodStatus.SCRUTINY);
@@ -465,7 +470,7 @@ export class CopasstService {
       const period = await manager.getRepository(CopasstPeriod).findOne({
         where: { id: periodId, companyId },
         relations: { meetings: true },
-        lock: { mode: 'pessimistic_write' },
+        lock: COPASST_PERIOD_WRITE_LOCK,
       });
       if (!period) throw new NotFoundException();
       this.assertStatus(period, CopasstPeriodStatus.FORMED);
@@ -566,7 +571,7 @@ export class CopasstService {
       const meeting = await meetings.findOne({
         where: { id: meetingId, period: { companyId } },
         relations: { period: { members: true } },
-        lock: { mode: 'pessimistic_write' },
+        lock: COPASST_MEETING_WRITE_LOCK,
       });
       if (!meeting) throw new NotFoundException();
       if (meeting.status !== CopasstMeetingStatus.SCHEDULED) {
@@ -622,7 +627,7 @@ export class CopasstService {
       const meeting = await meetings.findOne({
         where: { id: meetingId, period: { companyId } },
         relations: { minutes: true },
-        lock: { mode: 'pessimistic_write' },
+        lock: COPASST_MEETING_WRITE_LOCK,
       });
       if (!meeting) throw new NotFoundException();
       if (!meeting.quorumRule || !meeting.quorumCheckedAt) {
@@ -1238,14 +1243,13 @@ export class CopasstService {
     }
   }
 
-  private async findElectorByToken(token: string, lock: boolean) {
+  private async findElectorByToken(token: string) {
     if (!/^[a-f0-9]{64}$/.test(token)) throw new NotFoundException();
     const elector = await this.dataSource
       .getRepository(CopasstElector)
       .findOne({
         where: { tokenHash: this.tokenService.hash(token) },
         relations: { period: { candidates: true } },
-        ...(lock ? { lock: { mode: 'pessimistic_write' as const } } : {}),
       });
     if (!elector) throw new NotFoundException();
     return elector;

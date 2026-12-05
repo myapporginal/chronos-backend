@@ -7,6 +7,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { DataSource, Repository } from 'typeorm';
+import { committeeWriteLock } from '../committee-write-lock';
 import {
   ConfigureCoexistenceLeadershipDto,
   CreateCoexistenceAggregateReportDto,
@@ -49,6 +50,14 @@ import { CoexistenceMeetingMinute } from './entities/coexistence-meeting-minute.
 import { CoexistenceMeeting } from './entities/coexistence-meeting.entity';
 import { CoexistencePeriod } from './entities/coexistence-period.entity';
 import { CoexistenceTraining } from './entities/coexistence-training.entity';
+
+const COEXISTENCE_PERIOD_WRITE_LOCK = committeeWriteLock('coexistence_periods');
+const COEXISTENCE_ELECTOR_WRITE_LOCK = committeeWriteLock(
+  'coexistence_electors',
+);
+const COEXISTENCE_MEETING_WRITE_LOCK = committeeWriteLock(
+  'coexistence_meetings',
+);
 
 @Injectable()
 export class CoexistenceService {
@@ -170,7 +179,7 @@ export class CoexistenceService {
       const periods = manager.getRepository(CoexistencePeriod);
       const period = await periods.findOne({
         where: { id: periodId, companyId },
-        lock: { mode: 'pessimistic_write' },
+        lock: COEXISTENCE_PERIOD_WRITE_LOCK,
       });
       if (!period) throw new NotFoundException();
       this.assertStatus(period, CoexistencePeriodStatus.DRAFT);
@@ -260,7 +269,7 @@ export class CoexistenceService {
       const period = await manager.getRepository(CoexistencePeriod).findOne({
         where: { id: periodId, companyId },
         relations: { electors: true },
-        lock: { mode: 'pessimistic_write' },
+        lock: COEXISTENCE_PERIOD_WRITE_LOCK,
       });
       if (!period) throw new NotFoundException();
       this.assertStatus(period, CoexistencePeriodStatus.CALL_OPEN);
@@ -309,7 +318,7 @@ export class CoexistenceService {
       const period = await periods.findOne({
         where: { id: periodId, companyId },
         relations: { electors: true, candidates: true },
-        lock: { mode: 'pessimistic_write' },
+        lock: COEXISTENCE_PERIOD_WRITE_LOCK,
       });
       if (!period) throw new NotFoundException();
       this.assertStatus(period, CoexistencePeriodStatus.CALL_OPEN);
@@ -373,7 +382,7 @@ export class CoexistenceService {
       const elector = await electors.findOne({
         where: { tokenHash: this.tokenService.hash(token) },
         relations: { period: { candidates: true } },
-        lock: { mode: 'pessimistic_write' },
+        lock: COEXISTENCE_ELECTOR_WRITE_LOCK,
       });
       if (!elector) throw new NotFoundException();
       this.assertTokenUsable(elector);
@@ -434,7 +443,7 @@ export class CoexistenceService {
       const period = await periods.findOne({
         where: { id: periodId, companyId },
         relations: { electors: true },
-        lock: { mode: 'pessimistic_write' },
+        lock: COEXISTENCE_PERIOD_WRITE_LOCK,
       });
       if (!period) throw new NotFoundException();
       this.assertStatus(period, CoexistencePeriodStatus.CALL_OPEN);
@@ -500,7 +509,7 @@ export class CoexistenceService {
       const period = await periods.findOne({
         where: { id: periodId, companyId },
         relations: { electors: true, candidates: true },
-        lock: { mode: 'pessimistic_write' },
+        lock: COEXISTENCE_PERIOD_WRITE_LOCK,
       });
       if (!period) throw new NotFoundException();
       this.assertStatus(period, CoexistencePeriodStatus.SCRUTINY);
@@ -590,7 +599,7 @@ export class CoexistenceService {
       const period = await manager.getRepository(CoexistencePeriod).findOne({
         where: { id: periodId, companyId },
         relations: { meetings: true },
-        lock: { mode: 'pessimistic_write' },
+        lock: COEXISTENCE_PERIOD_WRITE_LOCK,
       });
       if (!period) throw new NotFoundException();
       this.assertStatus(period, CoexistencePeriodStatus.FORMED);
@@ -696,7 +705,7 @@ export class CoexistenceService {
       const meeting = await meetings.findOne({
         where: { id: meetingId, period: { companyId } },
         relations: { period: { members: true } },
-        lock: { mode: 'pessimistic_write' },
+        lock: COEXISTENCE_MEETING_WRITE_LOCK,
       });
       if (!meeting) throw new NotFoundException();
       if (meeting.status !== CoexistenceMeetingStatus.SCHEDULED) {
@@ -744,7 +753,7 @@ export class CoexistenceService {
       const meeting = await meetings.findOne({
         where: { id: meetingId, period: { companyId } },
         relations: { minutes: true },
-        lock: { mode: 'pessimistic_write' },
+        lock: COEXISTENCE_MEETING_WRITE_LOCK,
       });
       if (!meeting) throw new NotFoundException();
       if (!meeting.quorumMet || !meeting.quorumCheckedAt) {
