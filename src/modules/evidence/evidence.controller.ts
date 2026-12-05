@@ -229,6 +229,8 @@ export class EvidenceController {
       id: item.id,
       document_id: item.documentId,
       standard_codes: item.standardCodes,
+      source: item.targetType,
+      can_add_version: item.targetType === EvidenceTargetType.STANDARD,
       classification: item.classification,
       sensitivity: item.sensitivity,
       validity_year: item.validityYear,
