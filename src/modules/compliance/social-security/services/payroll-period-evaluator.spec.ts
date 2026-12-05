@@ -11,6 +11,8 @@ describe('evaluatePayrollPeriod', () => {
         contractorIds: ['contractor-1'],
         hasCompanyEvidence: false,
         supportedContractorIds: [],
+        highRiskEmployeeIds: [],
+        supportedHighRiskEmployeeIds: [],
       }).status,
     ).toBe(PayrollPeriodStatus.MISSING);
   });
@@ -21,6 +23,8 @@ describe('evaluatePayrollPeriod', () => {
       contractorIds: ['contractor-1', 'contractor-2'],
       hasCompanyEvidence: true,
       supportedContractorIds: ['contractor-1'],
+      highRiskEmployeeIds: [],
+      supportedHighRiskEmployeeIds: [],
     });
 
     expect(result.status).toBe(PayrollPeriodStatus.INCOMPLETE);
@@ -34,6 +38,8 @@ describe('evaluatePayrollPeriod', () => {
         contractorIds: ['contractor-1'],
         hasCompanyEvidence: true,
         supportedContractorIds: ['contractor-1'],
+        highRiskEmployeeIds: [],
+        supportedHighRiskEmployeeIds: [],
       }).status,
     ).toBe(PayrollPeriodStatus.EVIDENCE_REGISTERED);
   });
@@ -45,7 +51,37 @@ describe('evaluatePayrollPeriod', () => {
         contractorIds: ['contractor-1'],
         hasCompanyEvidence: false,
         supportedContractorIds: ['contractor-1'],
+        highRiskEmployeeIds: [],
+        supportedHighRiskEmployeeIds: [],
       }).status,
     ).toBe(PayrollPeriodStatus.EVIDENCE_REGISTERED);
+  });
+
+  it('keeps an Article 9 period incomplete while a high-risk pension support is missing', () => {
+    const result = evaluatePayrollPeriod({
+      employeeCount: 2,
+      contractorIds: [],
+      hasCompanyEvidence: true,
+      supportedContractorIds: [],
+      highRiskEmployeeIds: ['employee-1'],
+      supportedHighRiskEmployeeIds: [],
+    });
+
+    expect(result.status).toBe(PayrollPeriodStatus.INCOMPLETE);
+    expect(result.missingHighRiskEmployeeIds).toEqual(['employee-1']);
+  });
+
+  it('accepts high-risk pension support only for the required worker', () => {
+    const result = evaluatePayrollPeriod({
+      employeeCount: 2,
+      contractorIds: [],
+      hasCompanyEvidence: true,
+      supportedContractorIds: [],
+      highRiskEmployeeIds: ['employee-1'],
+      supportedHighRiskEmployeeIds: ['employee-1'],
+    });
+
+    expect(result.status).toBe(PayrollPeriodStatus.EVIDENCE_REGISTERED);
+    expect(result.missingHighRiskEmployeeIds).toEqual([]);
   });
 });

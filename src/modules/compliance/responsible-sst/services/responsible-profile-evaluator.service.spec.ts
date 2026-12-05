@@ -25,7 +25,7 @@ describe('ResponsibleProfileEvaluatorService', () => {
   ];
 
   it('reports every requirement as missing when no profile or evidence exists', () => {
-    const result = service.evaluate(null, [], 7, today);
+    const result = service.evaluate(null, [], 3, today);
 
     expect(result.status).toBe('incomplete');
     expect(result.completionPercentage).toBe(0);
@@ -34,11 +34,11 @@ describe('ResponsibleProfileEvaluatorService', () => {
   });
 
   it('marks a qualifying technician profile as ready for professional review', () => {
-    const result = service.evaluate(completeProfile, allEvidence, 7, today);
+    const result = service.evaluate(completeProfile, allEvidence, 3, today);
 
     expect(result.status).toBe('ready_for_review');
     expect(result.completionPercentage).toBe(100);
-    expect(result.canDesignPhaseOne).toBe(true);
+    expect(result.canDesignCurrentScope).toBe(true);
     expect(result.alerts).toEqual([]);
   });
 
@@ -46,12 +46,12 @@ describe('ResponsibleProfileEvaluatorService', () => {
     const result = service.evaluate(
       { ...completeProfile, experienceMonths: 11 },
       allEvidence,
-      7,
+      3,
       today,
     );
 
     expect(result.status).toBe('incomplete');
-    expect(result.canDesignPhaseOne).toBe(false);
+    expect(result.canDesignCurrentScope).toBe(false);
     expect(result.alerts).toContainEqual(
       expect.objectContaining({ code: 'INSUFFICIENT_EXPERIENCE' }),
     );
@@ -61,12 +61,12 @@ describe('ResponsibleProfileEvaluatorService', () => {
     const result = service.evaluate(
       { ...completeProfile, licenseExpiresAt: '2026-12-01' },
       allEvidence,
-      7,
+      3,
       today,
     );
 
     expect(result.status).toBe('incomplete');
-    expect(result.canDesignPhaseOne).toBe(false);
+    expect(result.canDesignCurrentScope).toBe(false);
     expect(result.alerts).toContainEqual(
       expect.objectContaining({ code: 'LICENSE_EXPIRED' }),
     );
@@ -76,7 +76,7 @@ describe('ResponsibleProfileEvaluatorService', () => {
     const result = service.evaluate(
       { ...completeProfile, licenseExpiresAt: '2026-12-20' },
       allEvidence,
-      7,
+      3,
       today,
     );
 
@@ -86,11 +86,55 @@ describe('ResponsibleProfileEvaluatorService', () => {
     );
   });
 
-  it('requires a separate professional review outside the seven-standard route', () => {
-    const result = service.evaluate(completeProfile, allEvidence, 21, today);
+  it('requires two years of experience from a technologist under Article 9', () => {
+    const result = service.evaluate(
+      {
+        ...completeProfile,
+        educationLevel: EducationLevel.TECHNOLOGIST,
+        experienceMonths: 23,
+      },
+      allEvidence,
+      9,
+      today,
+    );
+
+    expect(result.status).toBe('incomplete');
+    expect(result.canDesignCurrentScope).toBe(false);
+    expect(result.validationScope).toBe('article_9');
+    expect(result.alerts).toContainEqual(
+      expect.objectContaining({ code: 'INSUFFICIENT_EXPERIENCE' }),
+    );
+  });
+
+  it('rejects a technician under Article 9 even with two years of experience', () => {
+    const result = service.evaluate(
+      { ...completeProfile, experienceMonths: 24 },
+      allEvidence,
+      9,
+      today,
+    );
+
+    expect(result.status).toBe('incomplete');
+    expect(result.canDesignCurrentScope).toBe(false);
+    expect(result.alerts).toContainEqual(
+      expect.objectContaining({ code: 'EDUCATION_LEVEL_NOT_ALLOWED' }),
+    );
+  });
+
+  it('accepts a professional profile under Article 9 without a minimum experience rule', () => {
+    const result = service.evaluate(
+      {
+        ...completeProfile,
+        educationLevel: EducationLevel.PROFESSIONAL,
+        experienceMonths: 0,
+      },
+      allEvidence,
+      9,
+      today,
+    );
 
     expect(result.status).toBe('ready_for_review');
-    expect(result.canDesignPhaseOne).toBeNull();
-    expect(result.validationScope).toBe('professional_review_required');
+    expect(result.canDesignCurrentScope).toBe(true);
+    expect(result.validationScope).toBe('article_9');
   });
 });

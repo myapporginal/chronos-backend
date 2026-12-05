@@ -22,6 +22,9 @@ import {
   MedicalEvaluationDueStatus,
 } from './services/medical-evaluation-evaluator';
 import { MEDICAL_EVALUATION_PRIVACY_NOTICE } from './types/medical-evaluation.types';
+import { SharedComplianceDomain } from '../cycles/services/shared-standard-context';
+import { SharedStandardContextService } from '../cycles/services/shared-standard-context.service';
+import { evaluateMedicalProviderProfile } from './services/medical-provider-profile-policy';
 
 export interface UploadedMedicalEvaluationFile {
   originalname: string;
@@ -41,13 +44,14 @@ export class MedicalEvaluationService {
     private readonly employeeRepository: Repository<Employee>,
     private readonly dataSource: DataSource,
     private readonly evidenceService: EvidenceService,
+    private readonly standardContext: SharedStandardContextService,
   ) {}
 
   async getOverview(
     companyId: string,
     accessLevel: MedicalEvaluationAccessLevel,
   ) {
-    const [workers, evaluations] = await Promise.all([
+    const [workers, evaluations, context] = await Promise.all([
       this.employeeRepository
         .createQueryBuilder('employee')
         .innerJoin('employee.workCenter', 'workCenter')
@@ -60,6 +64,11 @@ export class MedicalEvaluationService {
         where: { companyId },
         order: { evaluationDate: 'DESC', createdAt: 'DESC' },
       }),
+      this.standardContext.resolve(
+        companyId,
+        new Date(),
+        SharedComplianceDomain.MEDICAL_EVALUATIONS,
+      ),
     ]);
     const evidence = await this.evidenceService.listDomainEvidence(
       companyId,
@@ -97,6 +106,11 @@ export class MedicalEvaluationService {
             evaluation_date: record.evaluationDate,
             provider_name: record.providerName,
             provider_license: record.providerLicense,
+            provider_qualification: record.providerQualification,
+            provider_department: record.providerDepartment,
+            provider_experience_months: record.providerExperienceMonths,
+            provider_health_authority_registration:
+              record.providerHealthAuthorityRegistration,
             aptitude: record.aptitude,
             recommendations: record.recommendations,
             restrictions: record.restrictions,
@@ -129,6 +143,10 @@ export class MedicalEvaluationService {
     return {
       ...overview,
       privacy_notice: MEDICAL_EVALUATION_PRIVACY_NOTICE,
+      standard_context: {
+        applicable_article: context.applicableArticle,
+        standard_codes: context.standardCodes,
+      },
       validation_scope:
         'El registro apoya el seguimiento ocupacional y no reemplaza la valoración del médico ni certifica por sí mismo el cumplimiento.',
     };
@@ -150,6 +168,16 @@ export class MedicalEvaluationService {
         },
       ]);
     }
+    const providerErrors = evaluateMedicalProviderProfile({
+      qualification: dto.providerQualification,
+      license: dto.providerLicense,
+      department: dto.providerDepartment ?? null,
+      experienceMonths: dto.providerExperienceMonths ?? null,
+      healthAuthorityRegistration:
+        dto.providerHealthAuthorityRegistration ?? null,
+    });
+    if (providerErrors.length > 0)
+      throw new ValidationException(providerErrors);
     await this.dataSource.transaction(async (manager) => {
       const evaluations = manager.getRepository(MedicalEvaluation);
       const existing = await evaluations.findOne({
@@ -170,6 +198,12 @@ export class MedicalEvaluationService {
         evaluationDate: dto.evaluationDate,
         providerName: dto.providerName.trim(),
         providerLicense: this.optionalText(dto.providerLicense),
+        providerQualification: dto.providerQualification,
+        providerDepartment: this.optionalText(dto.providerDepartment),
+        providerExperienceMonths: dto.providerExperienceMonths ?? null,
+        providerHealthAuthorityRegistration: this.optionalText(
+          dto.providerHealthAuthorityRegistration,
+        ),
         aptitude: dto.aptitude,
         recommendations: this.optionalText(dto.recommendations),
         restrictions: this.optionalText(dto.restrictions),
@@ -199,6 +233,11 @@ export class MedicalEvaluationService {
     file: UploadedMedicalEvaluationFile,
   ) {
     const evaluation = await this.requireEvaluation(companyId, evaluationId);
+    const context = await this.standardContext.resolve(
+      companyId,
+      evaluation.evaluationDate,
+      SharedComplianceDomain.MEDICAL_EVALUATIONS,
+    );
     await this.evidenceService.saveDomainEvidence({
       companyId,
       actorId: userId,
@@ -206,7 +245,7 @@ export class MedicalEvaluationService {
       classification: 'medical_certificate',
       sensitivity: EvidenceSensitivity.MEDICAL,
       target: { type: EvidenceTargetType.MEDICAL_EVALUATION, id: evaluationId },
-      standardCodes: ['ART9-12', 'ART9-13'],
+      standardCodes: context.standardCodes,
       file,
     });
     return this.getOverview(companyId, MedicalEvaluationAccessLevel.INDIVIDUAL);
@@ -267,6 +306,11 @@ export class MedicalEvaluationService {
       evaluation_date: record.evaluationDate,
       provider_name: record.providerName,
       provider_license: record.providerLicense,
+      provider_qualification: record.providerQualification,
+      provider_department: record.providerDepartment,
+      provider_experience_months: record.providerExperienceMonths,
+      provider_health_authority_registration:
+        record.providerHealthAuthorityRegistration,
       aptitude: record.aptitude,
       recommendations: record.recommendations,
       restrictions: record.restrictions,

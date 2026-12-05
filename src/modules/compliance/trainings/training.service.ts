@@ -18,6 +18,9 @@ import { TrainingAttendanceLink } from './entities/training-attendance-link.enti
 import { TrainingParticipant } from './entities/training-participant.entity';
 import { TrainingAttendanceTokenService } from './services/training-attendance-token.service';
 import { evaluateTrainingCoverage } from './services/training-coverage-evaluator';
+import { evaluateTrainingProgram } from './services/training-program-evaluator';
+import { SharedComplianceDomain } from '../cycles/services/shared-standard-context';
+import { SharedStandardContextService } from '../cycles/services/shared-standard-context.service';
 import {
   AttendanceMethod,
   TRAINING_CONFIRMATION_STATEMENT,
@@ -46,10 +49,11 @@ export class TrainingService {
     @InjectRepository(Company)
     private readonly companyRepository: Repository<Company>,
     private readonly tokenService: TrainingAttendanceTokenService,
+    private readonly standardContext: SharedStandardContextService,
   ) {}
 
   async getOverview(companyId: string) {
-    const [trainings, workers, priorityRisks] = await Promise.all([
+    const [trainings, workers, priorityRisks, context] = await Promise.all([
       this.loadTrainings(companyId),
       this.employeeRepository
         .createQueryBuilder('employee')
@@ -67,10 +71,28 @@ export class TrainingService {
         relations: { hazard: true },
         order: { interventionLevel: 'ASC', nr: 'DESC' },
       }),
+      this.standardContext.resolve(
+        companyId,
+        new Date(),
+        SharedComplianceDomain.TRAINING,
+      ),
     ]);
     const views = trainings.map((training) => this.toTrainingView(training));
     const coverageValues = views.map(
       (training) => training.coverage.coverage_percentage,
+    );
+    const year = new Date().getFullYear();
+    const program = evaluateTrainingProgram(
+      context.applicableArticle,
+      year,
+      workers.map((worker) => worker.id),
+      priorityRisks.map((risk) => risk.id),
+      trainings.map((training) => ({
+        scheduledAt: training.scheduledAt,
+        status: training.status,
+        participantIds: training.participants.map((item) => item.employeeId),
+        riskIds: training.risks.map((risk) => risk.id),
+      })),
     );
 
     return {
@@ -98,6 +120,17 @@ export class TrainingService {
       trainings: views,
       workers: workers.map((worker) => this.toWorkerView(worker)),
       priority_risks: priorityRisks.map((risk) => this.toRiskView(risk)),
+      program_readiness: {
+        status: program.status,
+        activity_count: program.activityCount,
+        missing_worker_count: program.missingWorkerIds.length,
+        missing_priority_risk_count: program.missingPriorityRiskIds.length,
+        requires_all_levels: program.requiresAllLevels,
+      },
+      standard_context: {
+        applicable_article: context.applicableArticle,
+        standard_codes: context.standardCodes,
+      },
       validation_scope:
         'Los indicadores reflejan registros de programación y asistencia; no certifican el cumplimiento.',
     };

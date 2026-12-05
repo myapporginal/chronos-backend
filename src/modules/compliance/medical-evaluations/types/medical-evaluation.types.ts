@@ -10,5 +10,11 @@ export enum MedicalAptitude {
   UNFIT = 'unfit',
 }
 
+export enum MedicalProviderQualification {
+  OCCUPATIONAL_MEDICINE_SPECIALIST = 'occupational_medicine_specialist',
+  SST_SPECIALIST = 'sst_specialist',
+  AUTHORIZED_TERRITORIAL_EXCEPTION = 'authorized_territorial_exception',
+}
+
 export const MEDICAL_EVALUATION_PRIVACY_NOTICE =
   'Chronos registra únicamente el concepto ocupacional necesario. No almacenes diagnósticos, resultados clínicos ni historias clínicas.';

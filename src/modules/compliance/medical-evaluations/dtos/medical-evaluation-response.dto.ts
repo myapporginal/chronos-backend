@@ -4,6 +4,7 @@ import { MedicalEvaluationDueStatus } from '../services/medical-evaluation-evalu
 import {
   MedicalAptitude,
   MedicalEvaluationType,
+  MedicalProviderQualification,
 } from '../types/medical-evaluation.types';
 
 class MedicalEvaluationEvidenceDto {
@@ -29,7 +30,15 @@ class MedicalEvaluationRecordDto {
   @ApiProperty({ enum: MedicalEvaluationType }) type!: MedicalEvaluationType;
   @ApiProperty({ type: String, format: 'date' }) evaluation_date!: string;
   @ApiProperty() provider_name!: string;
-  @ApiPropertyOptional({ nullable: true }) provider_license!: string | null;
+  @ApiProperty() provider_license!: string;
+  @ApiProperty({ enum: MedicalProviderQualification })
+  provider_qualification!: MedicalProviderQualification;
+  @ApiPropertyOptional({ nullable: true })
+  provider_department!: string | null;
+  @ApiPropertyOptional({ nullable: true })
+  provider_experience_months!: number | null;
+  @ApiPropertyOptional({ nullable: true })
+  provider_health_authority_registration!: string | null;
   @ApiProperty({ enum: MedicalAptitude }) aptitude!: MedicalAptitude;
   @ApiPropertyOptional({ nullable: true }) recommendations!: string | null;
   @ApiPropertyOptional({ nullable: true }) restrictions!: string | null;

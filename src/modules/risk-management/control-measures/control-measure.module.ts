@@ -6,11 +6,13 @@ import { ControlMeasureController } from './control-measure.controller';
 import { ControlMeasure } from './control-measure.entity';
 import { ControlMeasureService } from './control-measure.service';
 import { EvidenceModule } from '@modules/evidence/evidence.module';
+import { ComplianceCyclesModule } from '@modules/compliance/cycles/compliance-cycles.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([ControlMeasure, RiskAssessment, Employee]),
     EvidenceModule,
+    ComplianceCyclesModule,
   ],
   controllers: [ControlMeasureController],
   providers: [ControlMeasureService],

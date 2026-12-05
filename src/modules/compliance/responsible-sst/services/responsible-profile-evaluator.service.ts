@@ -36,7 +36,7 @@ export class ResponsibleProfileEvaluatorService {
   evaluate(
     profile: ResponsibleProfileSnapshot | null,
     evidenceTypes: EvidenceType[],
-    applicableStandardCount: number,
+    applicableArticle: number,
     today = new Date(),
   ): ResponsibleEvaluation {
     const missingFields = profile
@@ -49,16 +49,14 @@ export class ResponsibleProfileEvaluatorService {
     );
     const alerts: ResponsibleEvaluation['alerts'] = [];
     const validationScope =
-      applicableStandardCount === 7
-        ? ('article_4_phase_one' as const)
-        : ('professional_review_required' as const);
+      applicableArticle === 3
+        ? ('article_3' as const)
+        : applicableArticle === 9
+          ? ('article_9' as const)
+          : ('article_16' as const);
 
-    let canDesignPhaseOne: boolean | null = null;
-    if (
-      profile &&
-      missingFields.length === 0 &&
-      applicableStandardCount === 7
-    ) {
+    let canDesignCurrentScope = false;
+    if (profile && missingFields.length === 0) {
       const expiresAt = this.asUtcDate(profile.licenseExpiresAt);
       const currentDate = Date.UTC(
         today.getUTCFullYear(),
@@ -68,16 +66,41 @@ export class ResponsibleProfileEvaluatorService {
       const remainingDays = Math.ceil(
         (expiresAt.getTime() - currentDate) / 86_400_000,
       );
+      const minimumExperience =
+        applicableArticle === 3 &&
+        profile.educationLevel === EducationLevel.TECHNICIAN
+          ? 12
+          : applicableArticle === 9 &&
+              profile.educationLevel === EducationLevel.TECHNOLOGIST
+            ? 24
+            : 0;
+      const educationAllowed =
+        applicableArticle === 3 ||
+        (applicableArticle === 9 &&
+          profile.educationLevel !== EducationLevel.TECHNICIAN) ||
+        (applicableArticle === 16 &&
+          [EducationLevel.PROFESSIONAL, EducationLevel.POSTGRADUATE].includes(
+            profile.educationLevel,
+          ));
       const hasRequiredExperience =
-        profile.educationLevel !== EducationLevel.TECHNICIAN ||
-        profile.experienceMonths >= 12;
+        profile.experienceMonths >= minimumExperience;
+
+      if (!educationAllowed) {
+        alerts.push({
+          code: 'EDUCATION_LEVEL_NOT_ALLOWED',
+          level: 'critical',
+          message:
+            applicableArticle === 9
+              ? 'El Artículo 9 exige formación tecnológica, profesional o de posgrado en SST.'
+              : 'La formación registrada no corresponde al alcance aplicable.',
+        });
+      }
 
       if (!hasRequiredExperience) {
         alerts.push({
           code: 'INSUFFICIENT_EXPERIENCE',
           level: 'critical',
-          message:
-            'El perfil técnico requiere al menos 12 meses de experiencia certificada.',
+          message: `El perfil requiere al menos ${minimumExperience} meses de experiencia certificada para el Artículo ${applicableArticle}.`,
         });
       }
 
@@ -95,7 +118,8 @@ export class ResponsibleProfileEvaluatorService {
         });
       }
 
-      canDesignPhaseOne = hasRequiredExperience && remainingDays >= 0;
+      canDesignCurrentScope =
+        educationAllowed && hasRequiredExperience && remainingDays >= 0;
     }
 
     const completedRequirements =
@@ -119,7 +143,7 @@ export class ResponsibleProfileEvaluatorService {
       missingFields,
       missingEvidenceTypes,
       alerts,
-      canDesignPhaseOne,
+      canDesignCurrentScope,
       validationScope,
     };
   }

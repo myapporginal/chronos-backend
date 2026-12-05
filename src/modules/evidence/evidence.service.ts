@@ -387,6 +387,7 @@ export class EvidenceService {
           input.target.type,
           input.target.id,
           input.target.contextKey ?? '',
+          [...(input.standardCodes ?? [])].sort().join(','),
         ].join(':'),
       )
       .digest('hex');

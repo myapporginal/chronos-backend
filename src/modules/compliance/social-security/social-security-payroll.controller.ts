@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Param,
   ParseEnumPipe,
+  Patch,
   Post,
   Query,
   Request,
@@ -41,6 +42,7 @@ import {
   UploadedPayrollFile,
 } from './social-security-payroll.service';
 import { PayrollEvidenceType } from './types/payroll.types';
+import { UpsertHighRiskPensionPeriodDto } from './dtos/upsert-high-risk-pension-period.dto';
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
@@ -68,6 +70,50 @@ export class SocialSecurityPayrollController {
     return {
       detail: 'Planillas de seguridad social obtenidas correctamente.',
       data: await this.service.getOverview(req.tenantId, parsedYear),
+    };
+  }
+
+  @Post('high-risk-periods')
+  @RequirePermissions('save:compliance:own-company')
+  @ApiOperation({
+    summary: 'Registrar una vigencia de pensión especial por alto riesgo',
+  })
+  @ApiOkResponse({ type: PayrollOverviewApiResponseDto })
+  async createHighRiskPeriod(
+    @Body() dto: UpsertHighRiskPensionPeriodDto,
+    @Request() req: RequestWithUser,
+  ): Promise<ServicePayload<PayrollOverview>> {
+    if (!req.tenantId) throw new UnauthorizedException();
+    return {
+      detail: 'Vigencia de pensión especial registrada correctamente.',
+      data: await this.service.saveHighRiskPeriod(
+        req.tenantId,
+        req.user.sub,
+        dto,
+      ),
+    };
+  }
+
+  @Patch('high-risk-periods/:id')
+  @RequirePermissions('save:compliance:own-company')
+  @ApiOperation({
+    summary: 'Actualizar o cerrar una vigencia de pensión especial',
+  })
+  @ApiOkResponse({ type: PayrollOverviewApiResponseDto })
+  async updateHighRiskPeriod(
+    @Param() params: ParamsIdDto,
+    @Body() dto: UpsertHighRiskPensionPeriodDto,
+    @Request() req: RequestWithUser,
+  ): Promise<ServicePayload<PayrollOverview>> {
+    if (!req.tenantId) throw new UnauthorizedException();
+    return {
+      detail: 'Vigencia de pensión especial actualizada correctamente.',
+      data: await this.service.saveHighRiskPeriod(
+        req.tenantId,
+        req.user.sub,
+        dto,
+        params.id,
+      ),
     };
   }
 

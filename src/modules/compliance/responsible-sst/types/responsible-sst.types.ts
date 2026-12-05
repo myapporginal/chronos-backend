@@ -14,9 +14,7 @@ export enum EvidenceType {
 
 export type ResponsibleEvaluationStatus = 'incomplete' | 'ready_for_review';
 
-export type ValidationScope =
-  | 'article_4_phase_one'
-  | 'professional_review_required';
+export type ValidationScope = 'article_3' | 'article_9' | 'article_16';
 
 export interface ResponsibleProfileSnapshot {
   fullName: string;
@@ -31,7 +29,11 @@ export interface ResponsibleProfileSnapshot {
 }
 
 export interface ResponsibleAlert {
-  code: 'LICENSE_EXPIRED' | 'LICENSE_EXPIRING' | 'INSUFFICIENT_EXPERIENCE';
+  code:
+    | 'LICENSE_EXPIRED'
+    | 'LICENSE_EXPIRING'
+    | 'INSUFFICIENT_EXPERIENCE'
+    | 'EDUCATION_LEVEL_NOT_ALLOWED';
   level: 'warning' | 'critical';
   message: string;
 }
@@ -42,6 +44,6 @@ export interface ResponsibleEvaluation {
   missingFields: string[];
   missingEvidenceTypes: EvidenceType[];
   alerts: ResponsibleAlert[];
-  canDesignPhaseOne: boolean | null;
+  canDesignCurrentScope: boolean;
   validationScope: ValidationScope;
 }

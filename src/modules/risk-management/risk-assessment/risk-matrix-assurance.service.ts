@@ -1,5 +1,7 @@
 import { ValidationException } from '@common/exceptions/validation.exception';
 import { User } from '@modules/access-control/users/user.entity';
+import { SharedComplianceDomain } from '@modules/compliance/cycles/services/shared-standard-context';
+import { SharedStandardContextService } from '@modules/compliance/cycles/services/shared-standard-context.service';
 import { EvidenceService } from '@modules/evidence/evidence.service';
 import {
   EvidenceSensitivity,
@@ -50,39 +52,52 @@ export class RiskMatrixAssuranceService {
     private readonly dataSource: DataSource,
     private readonly evidenceService: EvidenceService,
     private readonly workflowService: RiskMatrixWorkflowService,
+    private readonly standardContext: SharedStandardContextService,
   ) {}
 
   async getOverview(companyId: string) {
-    const [matrix, latestApproval, evidence, participants, triggers, workers] =
-      await Promise.all([
-        this.matrixRepository.findOne({ where: { companyId } }),
-        this.versionRepository.findOne({
-          where: { companyId },
-          order: { version: 'DESC' },
-        }),
-        this.evidenceService.listDomainEvidence(
-          companyId,
-          EvidenceTargetType.RISK_MATRIX_ARL,
-        ),
-        this.participantRepository.find({
-          where: { companyId },
-          relations: { creator: true },
-          order: { participatedAt: 'DESC', createdAt: 'DESC' },
-        }),
-        this.triggerRepository.find({
-          where: { companyId },
-          relations: { creator: true },
-          order: { detectedAt: 'DESC', createdAt: 'DESC' },
-        }),
-        this.employeeRepository
-          .createQueryBuilder('employee')
-          .innerJoin('employee.workCenter', 'workCenter')
-          .where('workCenter.companyId = :companyId', { companyId })
-          .andWhere('employee.isActive = true')
-          .orderBy('employee.firstName', 'ASC')
-          .addOrderBy('employee.lastName', 'ASC')
-          .getMany(),
-      ]);
+    const [
+      matrix,
+      latestApproval,
+      evidence,
+      participants,
+      triggers,
+      workers,
+      context,
+    ] = await Promise.all([
+      this.matrixRepository.findOne({ where: { companyId } }),
+      this.versionRepository.findOne({
+        where: { companyId },
+        order: { version: 'DESC' },
+      }),
+      this.evidenceService.listDomainEvidence(
+        companyId,
+        EvidenceTargetType.RISK_MATRIX_ARL,
+      ),
+      this.participantRepository.find({
+        where: { companyId },
+        relations: { creator: true },
+        order: { participatedAt: 'DESC', createdAt: 'DESC' },
+      }),
+      this.triggerRepository.find({
+        where: { companyId },
+        relations: { creator: true },
+        order: { detectedAt: 'DESC', createdAt: 'DESC' },
+      }),
+      this.employeeRepository
+        .createQueryBuilder('employee')
+        .innerJoin('employee.workCenter', 'workCenter')
+        .where('workCenter.companyId = :companyId', { companyId })
+        .andWhere('employee.isActive = true')
+        .orderBy('employee.firstName', 'ASC')
+        .addOrderBy('employee.lastName', 'ASC')
+        .getMany(),
+      this.standardContext.resolve(
+        companyId,
+        new Date(),
+        SharedComplianceDomain.RISK_MATRIX,
+      ),
+    ]);
 
     const currentVersion = matrix?.currentVersion ?? 1;
     const currentEvidence = evidence.find(
@@ -137,6 +152,10 @@ export class RiskMatrixAssuranceService {
         name: `${worker.firstName} ${worker.lastName}`.trim(),
         document_number: worker.documentNumber,
       })),
+      standard_context: {
+        applicable_article: context.applicableArticle,
+        standard_codes: context.standardCodes,
+      },
       validation_scope:
         'La aprobación técnica y la evidencia ARL se muestran por separado. Un archivo pendiente no bloquea la aprobación ni equivale por sí mismo a incumplimiento.',
     };
@@ -155,6 +174,11 @@ export class RiskMatrixAssuranceService {
       contextKey: 'pending',
     };
     const documentMetadata: Record<string, unknown> = {};
+    const context = await this.standardContext.resolve(
+      companyId,
+      dto.visitDate,
+      SharedComplianceDomain.RISK_MATRIX,
+    );
     await this.evidenceService.saveDomainEvidence({
       companyId,
       actorId: userId,
@@ -162,7 +186,7 @@ export class RiskMatrixAssuranceService {
       classification: 'arl_support',
       sensitivity: EvidenceSensitivity.RESTRICTED,
       target,
-      standardCodes: ['ART9-16'],
+      standardCodes: context.standardCodes,
       versionMetadata: {
         visit_date: dto.visitDate,
         notes: dto.notes?.trim() || null,

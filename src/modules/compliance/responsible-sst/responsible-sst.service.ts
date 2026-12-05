@@ -2,8 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { Repository } from 'typeorm';
-import { CompaniesService } from '@modules/organization-structure/companies/companies.service';
-import { ApplicabilityService } from '@modules/organization-structure/companies/services/applicability.service';
 import { EvidenceService } from '@modules/evidence/evidence.service';
 import {
   EvidenceSensitivity,
@@ -14,6 +12,8 @@ import { SstResponsible } from './entities/sst-responsible.entity';
 import { ResponsibleProfileEvaluatorService } from './services/responsible-profile-evaluator.service';
 import { EvidenceType } from './types/responsible-sst.types';
 import { DesignationService } from '../legal-representative/designation.service';
+import { SharedComplianceDomain } from '../cycles/services/shared-standard-context';
+import { SharedStandardContextService } from '../cycles/services/shared-standard-context.service';
 
 export interface UploadedEvidenceFile {
   originalname: string;
@@ -51,8 +51,12 @@ export interface ResponsibleOverview {
     missing_fields: string[];
     missing_evidence_types: EvidenceType[];
     alerts: Array<{ code: string; level: string; message: string }>;
-    can_design_phase_one: boolean | null;
+    can_design_current_scope: boolean;
     validation_scope: string;
+  };
+  standard_context: {
+    applicable_article: number;
+    standard_codes: string[];
   };
   legal_representative: {
     id: string;
@@ -82,19 +86,17 @@ export class ResponsibleSstService {
   constructor(
     @InjectRepository(SstResponsible)
     private readonly responsibleRepository: Repository<SstResponsible>,
-    private readonly companiesService: CompaniesService,
-    private readonly applicabilityService: ApplicabilityService,
     private readonly evaluator: ResponsibleProfileEvaluatorService,
     private readonly evidenceService: EvidenceService,
     private readonly designationService: DesignationService,
+    private readonly standardContext: SharedStandardContextService,
   ) {}
 
   async getOverview(
     companyId: string,
     userId?: string,
   ): Promise<ResponsibleOverview> {
-    const [company, profile, evidence] = await Promise.all([
-      this.companiesService.findById(companyId),
+    const [profile, evidence, context] = await Promise.all([
       this.responsibleRepository.findOne({ where: { companyId } }),
       this.evidenceService
         .listDomainEvidence(companyId, EvidenceTargetType.RESPONSIBLE_SST, [
@@ -105,11 +107,12 @@ export class ResponsibleSstService {
             (item) => item.validityYear === new Date().getFullYear(),
           ),
         ),
+      this.standardContext.resolve(
+        companyId,
+        new Date(),
+        SharedComplianceDomain.RESPONSIBLE_SST,
+      ),
     ]);
-    const applicability = this.applicabilityService.calculate(
-      company.employeeCount,
-      company.riskClass,
-    );
     const designationState = await this.designationService.getState(
       companyId,
       profile,
@@ -127,7 +130,7 @@ export class ResponsibleSstService {
     const evaluation = this.evaluator.evaluate(
       profile,
       currentEvidenceTypes,
-      applicability.applicable_standard_count,
+      context.applicableArticle,
     );
 
     return {
@@ -161,8 +164,12 @@ export class ResponsibleSstService {
         missing_fields: evaluation.missingFields,
         missing_evidence_types: evaluation.missingEvidenceTypes,
         alerts: evaluation.alerts,
-        can_design_phase_one: evaluation.canDesignPhaseOne,
+        can_design_current_scope: evaluation.canDesignCurrentScope,
         validation_scope: evaluation.validationScope,
+      },
+      standard_context: {
+        applicable_article: context.applicableArticle,
+        standard_codes: context.standardCodes,
       },
       legal_representative: designationState.representative,
       designation: designationState.designation,
@@ -195,6 +202,11 @@ export class ResponsibleSstService {
     evidenceType: EvidenceType,
     file: UploadedEvidenceFile,
   ): Promise<ResponsibleOverview> {
+    const context = await this.standardContext.resolve(
+      companyId,
+      new Date(),
+      SharedComplianceDomain.RESPONSIBLE_SST,
+    );
     await this.evidenceService.saveDomainEvidence({
       companyId,
       actorId: userId,
@@ -202,7 +214,7 @@ export class ResponsibleSstService {
       classification: evidenceType,
       sensitivity: EvidenceSensitivity.RESTRICTED,
       target: { type: EvidenceTargetType.RESPONSIBLE_SST, id: companyId },
-      standardCodes: ['ART9-01'],
+      standardCodes: context.standardCodes,
       file,
     });
 

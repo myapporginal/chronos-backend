@@ -18,6 +18,7 @@ import { Employee } from '@modules/organization-structure/employees/employee.ent
 import { RiskMatrixAssuranceController } from './risk-matrix-assurance.controller';
 import { RiskMatrixAssuranceService } from './risk-matrix-assurance.service';
 import { EvidenceModule } from '@modules/evidence/evidence.module';
+import { ComplianceCyclesModule } from '@modules/compliance/cycles/compliance-cycles.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { EvidenceModule } from '@modules/evidence/evidence.module';
       Employee,
     ]),
     EvidenceModule,
+    ComplianceCyclesModule,
   ],
   controllers: [RiskAssessmentController, RiskMatrixAssuranceController],
   providers: [

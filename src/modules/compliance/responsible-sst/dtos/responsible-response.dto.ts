@@ -92,13 +92,21 @@ export class ResponsibleEvaluationDto {
   @ApiProperty({ type: [ResponsibleAlertDto] })
   alerts!: ResponsibleAlertDto[];
 
-  @ApiPropertyOptional({ type: Boolean, nullable: true })
-  can_design_phase_one!: boolean | null;
+  @ApiProperty({ type: Boolean })
+  can_design_current_scope!: boolean;
 
   @ApiProperty({
-    enum: ['article_4_phase_one', 'professional_review_required'],
+    enum: ['article_3', 'article_9', 'article_16'],
   })
   validation_scope!: string;
+}
+
+class ResponsibleStandardContextDto {
+  @ApiProperty({ enum: [3, 9, 16] })
+  applicable_article!: number;
+
+  @ApiProperty({ type: [String], example: ['ART9-01'] })
+  standard_codes!: string[];
 }
 
 export class ResponsibleOverviewDto {
@@ -110,6 +118,9 @@ export class ResponsibleOverviewDto {
 
   @ApiProperty({ type: ResponsibleEvaluationDto })
   evaluation!: ResponsibleEvaluationDto;
+
+  @ApiProperty({ type: ResponsibleStandardContextDto })
+  standard_context!: ResponsibleStandardContextDto;
 
   @ApiPropertyOptional({ type: LegalRepresentativeDto, nullable: true })
   legal_representative!: LegalRepresentativeDto | null;

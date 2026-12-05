@@ -52,6 +52,23 @@ class ContractorPayrollCoverageDto extends PayrollWorkerReferenceDto {
   evidence!: PayrollEvidenceDto | null;
 }
 
+class HighRiskPayrollCoverageDto extends PayrollWorkerReferenceDto {
+  @ApiProperty()
+  has_support!: boolean;
+
+  @ApiPropertyOptional({ type: PayrollEvidenceDto, nullable: true })
+  evidence!: PayrollEvidenceDto | null;
+}
+
+class HighRiskPensionPeriodDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ format: 'uuid' }) employee_id!: string;
+  @ApiProperty() employee_name!: string;
+  @ApiProperty({ type: String, format: 'date' }) start_date!: string;
+  @ApiPropertyOptional({ type: String, format: 'date', nullable: true })
+  end_date!: string | null;
+}
+
 class PayrollPeriodDto {
   @ApiProperty({ example: '2026-12', pattern: '^\\d{4}-(0[1-9]|1[0-2])$' })
   period!: string;
@@ -76,6 +93,9 @@ class PayrollPeriodDto {
 
   @ApiProperty({ type: [ContractorPayrollCoverageDto] })
   contractors!: ContractorPayrollCoverageDto[];
+
+  @ApiProperty({ type: [HighRiskPayrollCoverageDto] })
+  high_risk_workers!: HighRiskPayrollCoverageDto[];
 }
 
 export class PayrollOverviewDto {
@@ -87,6 +107,12 @@ export class PayrollOverviewDto {
 
   @ApiProperty({ type: [PayrollPeriodDto] })
   periods!: PayrollPeriodDto[];
+
+  @ApiProperty({ type: [PayrollWorkerReferenceDto] })
+  employees!: PayrollWorkerReferenceDto[];
+
+  @ApiProperty({ type: [HighRiskPensionPeriodDto] })
+  high_risk_pension_periods!: HighRiskPensionPeriodDto[];
 
   @ApiProperty({
     example:

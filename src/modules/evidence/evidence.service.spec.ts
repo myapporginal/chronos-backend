@@ -118,6 +118,38 @@ describe('EvidenceService', () => {
     ]);
   });
 
+  it('starts a new logical document when the applicable article changes', async () => {
+    const base = {
+      companyId,
+      actorId,
+      validityYear: 2026,
+      classification: 'designation',
+      sensitivity: EvidenceSensitivity.RESTRICTED,
+      target: {
+        type: EvidenceTargetType.RESPONSIBLE_SST,
+        id: companyId,
+      },
+    };
+    const articleThree = await service.saveDomainEvidence({
+      ...base,
+      standardCodes: ['ART3-01'],
+      file: pdfFile('article-3.pdf', 'article three'),
+    });
+    const articleNine = await service.saveDomainEvidence({
+      ...base,
+      standardCodes: ['ART9-01'],
+      file: pdfFile('article-9.pdf', 'article nine'),
+    });
+
+    expect(documents).toHaveLength(2);
+    expect(articleThree.documentId).not.toBe(articleNine.documentId);
+    expect(versions.map((version) => version.versionNumber)).toEqual([1, 1]);
+    expect(links.filter((link) => link.standardCode).map((link) => link.standardCode)).toEqual([
+      'ART3-01',
+      'ART9-01',
+    ]);
+  });
+
   it('rejects a download from another company and does not read the file', async () => {
     const saved = await service.saveDomainEvidence({
       companyId,

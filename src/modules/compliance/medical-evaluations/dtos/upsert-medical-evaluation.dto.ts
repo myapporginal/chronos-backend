@@ -7,11 +7,15 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  IsInt,
+  Min,
+  Max,
   MaxLength,
 } from 'class-validator';
 import {
   MedicalAptitude,
   MedicalEvaluationType,
+  MedicalProviderQualification,
 } from '../types/medical-evaluation.types';
 
 export class UpsertMedicalEvaluationDto {
@@ -40,12 +44,41 @@ export class UpsertMedicalEvaluationDto {
   @MaxLength(180)
   providerName!: string;
 
-  @ApiPropertyOptional({ nullable: true })
+  @ApiProperty()
   @Expose({ name: 'provider_license' })
+  @IsString()
+  @IsNotEmpty({ message: 'La licencia del médico evaluador es obligatoria.' })
+  @MaxLength(80)
+  providerLicense!: string;
+
+  @ApiProperty({ enum: MedicalProviderQualification })
+  @Expose({ name: 'provider_qualification' })
+  @IsEnum(MedicalProviderQualification, {
+    message: 'El perfil del médico evaluador no es válido.',
+  })
+  providerQualification!: MedicalProviderQualification;
+
+  @ApiPropertyOptional({ nullable: true })
+  @Expose({ name: 'provider_department' })
   @IsOptional()
   @IsString()
   @MaxLength(80)
-  providerLicense?: string | null;
+  providerDepartment?: string | null;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 600, nullable: true })
+  @Expose({ name: 'provider_experience_months' })
+  @IsOptional()
+  @IsInt({ message: 'La experiencia debe expresarse en meses enteros.' })
+  @Min(0)
+  @Max(600)
+  providerExperienceMonths?: number | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @Expose({ name: 'provider_health_authority_registration' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  providerHealthAuthorityRegistration?: string | null;
 
   @ApiProperty({ enum: MedicalAptitude })
   @IsEnum(MedicalAptitude, { message: 'El concepto de aptitud no es válido.' })

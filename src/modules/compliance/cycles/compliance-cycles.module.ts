@@ -8,6 +8,7 @@ import { ComplianceApplicabilityVersion } from './entities/compliance-applicabil
 import { ComplianceCycle } from './entities/compliance-cycle.entity';
 import { StandardAssessmentHistory } from './entities/standard-assessment-history.entity';
 import { StandardAssessment } from './entities/standard-assessment.entity';
+import { SharedStandardContextService } from './services/shared-standard-context.service';
 
 @Module({
   imports: [
@@ -20,7 +21,11 @@ import { StandardAssessment } from './entities/standard-assessment.entity';
     ]),
   ],
   controllers: [ComplianceCycleController],
-  providers: [ApplicabilityService, ComplianceCycleService],
-  exports: [ComplianceCycleService],
+  providers: [
+    ApplicabilityService,
+    ComplianceCycleService,
+    SharedStandardContextService,
+  ],
+  exports: [ComplianceCycleService, SharedStandardContextService],
 })
 export class ComplianceCyclesModule {}

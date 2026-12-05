@@ -20,6 +20,7 @@ import { DesignationSnapshotService } from './legal-representative/services/desi
 import { Employee } from '@modules/organization-structure/employees/employee.entity';
 import { SocialSecurityPayrollController } from './social-security/social-security-payroll.controller';
 import { SocialSecurityPayrollService } from './social-security/social-security-payroll.service';
+import { HighRiskPensionPeriod } from './social-security/entities/high-risk-pension-period.entity';
 import { Company } from '@modules/organization-structure/companies/companies.entity';
 import { RiskAssessment } from '@modules/risk-management/risk-assessment/risk-assessment.entity';
 import { SstTraining } from './trainings/entities/sst-training.entity';
@@ -66,6 +67,7 @@ import { EvidenceModule } from '@modules/evidence/evidence.module';
       MedicalEvaluation,
       MedicalEvaluationRevision,
       ControlMeasure,
+      HighRiskPensionPeriod,
     ]),
     CompaniesModule,
     ComplianceCyclesModule,

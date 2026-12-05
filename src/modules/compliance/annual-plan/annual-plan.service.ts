@@ -19,6 +19,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { Between, DataSource, In, Repository } from 'typeorm';
 import { LegalRepresentative } from '../legal-representative/entities/legal-representative.entity';
+import { SharedComplianceDomain } from '../cycles/services/shared-standard-context';
+import { SharedStandardContextService } from '../cycles/services/shared-standard-context.service';
 import { SstTraining } from '../trainings/entities/sst-training.entity';
 import { TrainingStatus } from '../trainings/types/training.types';
 import {
@@ -70,11 +72,12 @@ export class AnnualPlanService {
     private readonly dataSource: DataSource,
     private readonly evidenceService: EvidenceService,
     private readonly snapshotService: AnnualPlanSnapshotService,
+    private readonly standardContext: SharedStandardContextService,
   ) {}
 
   async getOverview(companyId: string, userId: string, requestedYear?: number) {
     const year = this.validateYear(requestedYear ?? new Date().getFullYear());
-    const [plan, workers, trainings, measures, representative] =
+    const [plan, workers, trainings, measures, representative, context] =
       await Promise.all([
         this.planRepository.findOne({
           where: { companyId, year },
@@ -115,6 +118,11 @@ export class AnnualPlanService {
           where: { companyId },
           relations: { user: true },
         }),
+        this.standardContext.resolve(
+          companyId,
+          `${year}-01-01`,
+          SharedComplianceDomain.ANNUAL_PLAN,
+        ),
       ]);
 
     const activities = plan?.activities ?? [];
@@ -193,6 +201,10 @@ export class AnnualPlanService {
             }
           : null,
         declaration: ANNUAL_PLAN_DECLARATION_TEXT,
+      },
+      standard_context: {
+        applicable_article: context.applicableArticle,
+        standard_codes: context.standardCodes,
       },
       validation_scope:
         'El avance refleja actividades y evidencias registradas; no certifica por sí mismo el cumplimiento.',
@@ -363,6 +375,11 @@ export class AnnualPlanService {
       relations: { plan: true },
     });
     if (!activity || activity.plan.year !== year) throw new NotFoundException();
+    const context = await this.standardContext.resolve(
+      companyId,
+      `${year}-01-01`,
+      SharedComplianceDomain.ANNUAL_PLAN,
+    );
     await this.evidenceService.saveDomainEvidence({
       companyId,
       actorId: userId,
@@ -370,7 +387,7 @@ export class AnnualPlanService {
       classification: 'activity_support',
       sensitivity: EvidenceSensitivity.INTERNAL,
       target: { type: EvidenceTargetType.ANNUAL_PLAN_ACTIVITY, id: activityId },
-      standardCodes: ['ART9-08'],
+      standardCodes: context.standardCodes,
       file,
       withinTransaction: async (manager) => {
         const plans = manager.getRepository(AnnualPlan);

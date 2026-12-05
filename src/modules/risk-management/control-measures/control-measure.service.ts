@@ -1,6 +1,8 @@
 import { NotFoundException } from '@common/exceptions/not-found.exception';
 import { ValidationException } from '@common/exceptions/validation.exception';
 import { User } from '@modules/access-control/users/user.entity';
+import { SharedComplianceDomain } from '@modules/compliance/cycles/services/shared-standard-context';
+import { SharedStandardContextService } from '@modules/compliance/cycles/services/shared-standard-context.service';
 import { EvidenceService } from '@modules/evidence/evidence.service';
 import {
   EvidenceSensitivity,
@@ -43,10 +45,11 @@ export class ControlMeasureService {
     private readonly employeeRepository: Repository<Employee>,
     private readonly dataSource: DataSource,
     private readonly evidenceService: EvidenceService,
+    private readonly standardContext: SharedStandardContextService,
   ) {}
 
   async getOverview(companyId: string) {
-    const [risks, measures, workers] = await Promise.all([
+    const [risks, measures, workers, context] = await Promise.all([
       this.riskRepository.find({
         where: { companyId },
         relations: { hazard: true, workCenter: true },
@@ -69,6 +72,11 @@ export class ControlMeasureService {
         .orderBy('employee.first_name', 'ASC')
         .addOrderBy('employee.last_name', 'ASC')
         .getMany(),
+      this.standardContext.resolve(
+        companyId,
+        new Date(),
+        SharedComplianceDomain.CONTROL_MEASURES,
+      ),
     ]);
     const evidence = await this.evidenceService.listDomainEvidence(
       companyId,
@@ -121,6 +129,10 @@ export class ControlMeasureService {
           .length,
         priority_risks: coverage.priorityRiskCount,
         uncovered_priority_risks: coverage.uncoveredPriorityRiskCount,
+      },
+      standard_context: {
+        applicable_article: context.applicableArticle,
+        standard_codes: context.standardCodes,
       },
       validation_scope:
         'El seguimiento refleja medidas y evidencias registradas. La efectividad debe validarse técnicamente en el lugar de trabajo.',
@@ -212,6 +224,11 @@ export class ControlMeasureService {
     file: UploadedControlMeasureFile,
   ) {
     const existing = await this.requireMeasure(companyId, measureId);
+    const context = await this.standardContext.resolve(
+      companyId,
+      existing.dueDate,
+      SharedComplianceDomain.CONTROL_MEASURES,
+    );
     await this.evidenceService.saveDomainEvidence({
       companyId,
       actorId: userId,
@@ -219,7 +236,7 @@ export class ControlMeasureService {
       classification: 'execution_support',
       sensitivity: EvidenceSensitivity.INTERNAL,
       target: { type: EvidenceTargetType.CONTROL_MEASURE, id: measureId },
-      standardCodes: ['ART9-16'],
+      standardCodes: context.standardCodes,
       file,
       withinTransaction: async (manager) => {
         const measure = await manager.getRepository(ControlMeasure).findOne({
@@ -264,6 +281,11 @@ export class ControlMeasureService {
     };
     if (file) {
       const measure = await this.requireMeasure(companyId, measureId);
+      const context = await this.standardContext.resolve(
+        companyId,
+        measure.dueDate,
+        SharedComplianceDomain.CONTROL_MEASURES,
+      );
       await this.evidenceService.saveDomainEvidence({
         companyId,
         actorId: userId,
@@ -271,7 +293,7 @@ export class ControlMeasureService {
         classification: 'execution_support',
         sensitivity: EvidenceSensitivity.INTERNAL,
         target: { type: EvidenceTargetType.CONTROL_MEASURE, id: measureId },
-        standardCodes: ['ART9-16'],
+        standardCodes: context.standardCodes,
         file,
         withinTransaction: persistCompletion,
       });
