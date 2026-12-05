@@ -649,9 +649,10 @@ export class CopasstService {
           createdBy: actorId,
         }),
       );
-      meeting.status = CopasstMeetingStatus.HELD;
-      meeting.heldAt = meeting.quorumCheckedAt;
-      await meetings.save(meeting);
+      await meetings.update(meeting.id, {
+        status: CopasstMeetingStatus.HELD,
+        heldAt: meeting.quorumCheckedAt,
+      });
       return this.findViewWithManager(manager, companyId, meeting.periodId);
     });
   }

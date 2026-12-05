@@ -777,9 +777,10 @@ export class CoexistenceService {
           createdBy: actorId,
         }),
       );
-      meeting.status = CoexistenceMeetingStatus.HELD;
-      meeting.heldAt = meeting.quorumCheckedAt;
-      await meetings.save(meeting);
+      await meetings.update(meeting.id, {
+        status: CoexistenceMeetingStatus.HELD,
+        heldAt: meeting.quorumCheckedAt,
+      });
       return this.findViewWithManager(manager, companyId, meeting.periodId);
     });
   }
