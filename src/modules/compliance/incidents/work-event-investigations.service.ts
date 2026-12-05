@@ -1,4 +1,5 @@
 import { NotFoundException } from '@common/exceptions/not-found.exception';
+import { ConflictException } from '@common/exceptions/conflict.exception';
 import { ValidationException } from '@common/exceptions/validation.exception';
 import { Employee } from '@modules/organization-structure/employees/employee.entity';
 import { Injectable } from '@nestjs/common';
@@ -75,10 +76,24 @@ export class WorkEventInvestigationsService {
       where: { eventId, companyId },
       relations: { participants: true },
     });
-    const nextVersion = (current?.teamVersion ?? 0) + 1;
+    if (current && current.status !== InvestigationStatus.DRAFT) {
+      throw new ConflictException(
+        'El equipo solo puede modificarse mientras la investigación está en borrador.',
+      );
+    }
     const saved = await this.dataSource.transaction(async (manager) => {
       const investigations = manager.getRepository(WorkEventInvestigation);
       const participants = manager.getRepository(InvestigationTeamParticipant);
+      const locked = await investigations.findOne({
+        where: { eventId, companyId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (locked) current = locked;
+      if (current && current.status !== InvestigationStatus.DRAFT) {
+        throw new ConflictException(
+          'El equipo solo puede modificarse mientras la investigación está en borrador.',
+        );
+      }
       if (!current) {
         current = investigations.create({
           id: randomUUID(),
@@ -87,6 +102,7 @@ export class WorkEventInvestigationsService {
           status: InvestigationStatus.DRAFT,
           teamVersion: 0,
           analysisVersion: 0,
+          revision: 1,
           factualNarrative: null,
           analysisMethod: null,
           conclusions: null,
@@ -96,6 +112,7 @@ export class WorkEventInvestigationsService {
           closedBy: null,
         });
       }
+      const nextVersion = current.teamVersion + 1;
       current.teamVersion = nextVersion;
       current.updatedBy = actorId;
       current = await investigations.save(current);

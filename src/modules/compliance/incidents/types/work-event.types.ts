@@ -27,7 +27,21 @@ export enum HolidayPolicy {
 
 export enum InvestigationStatus {
   DRAFT = 'draft',
+  IN_REVIEW = 'in_review',
   CLOSED = 'closed',
+}
+
+export enum InvestigationReviewStatus {
+  PENDING = 'pending',
+  CHANGES_REQUESTED = 'changes_requested',
+  APPROVED = 'approved',
+  CLOSED = 'closed',
+}
+
+export enum InvestigationAcceptanceKind {
+  INVESTIGATOR = 'investigator',
+  LEGAL_REPRESENTATIVE = 'legal_representative',
+  DELEGATE = 'delegate',
 }
 
 export enum InvestigationParticipantRole {

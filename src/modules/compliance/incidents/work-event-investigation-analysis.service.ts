@@ -1,4 +1,5 @@
 import { NotFoundException } from '@common/exceptions/not-found.exception';
+import { ConflictException } from '@common/exceptions/conflict.exception';
 import { ValidationException } from '@common/exceptions/validation.exception';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -11,6 +12,7 @@ import { WorkEventInvestigation } from './entities/work-event-investigation.enti
 import { WorkEvent } from './entities/work-event.entity';
 import { evaluateInvestigationAnalysis } from './services/investigation-analysis-policy';
 import { InvestigationActionStatus } from './types/work-event.types';
+import { InvestigationStatus } from './types/work-event.types';
 
 @Injectable()
 export class WorkEventInvestigationAnalysisService {
@@ -41,6 +43,11 @@ export class WorkEventInvestigationAnalysisService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!investigation) throw new NotFoundException();
+      if (investigation.status !== InvestigationStatus.DRAFT) {
+        throw new ConflictException(
+          'El análisis solo puede modificarse mientras la investigación está en borrador.',
+        );
+      }
       const nextVersion = investigation.analysisVersion + 1;
       await actionRepository.softDelete({ investigationId: investigation.id });
       await causeRepository.softDelete({ investigationId: investigation.id });

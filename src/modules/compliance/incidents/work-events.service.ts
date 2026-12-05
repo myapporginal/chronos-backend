@@ -32,7 +32,12 @@ import { OperatingSchedule } from './entities/operating-schedule.entity';
 import { WorkEventReport } from './entities/work-event-report.entity';
 import { WorkEventInvestigation } from './entities/work-event-investigation.entity';
 import { WorkEvent } from './entities/work-event.entity';
-import { InvestigationStatus, WorkEventType } from './types/work-event.types';
+import {
+  InvestigationAcceptanceKind,
+  InvestigationReviewStatus,
+  InvestigationStatus,
+  WorkEventType,
+} from './types/work-event.types';
 import { evaluateInvestigationTeam } from './services/investigation-team-policy';
 import { evaluateInvestigationAnalysis } from './services/investigation-analysis-policy';
 import { resolveOperatingSchedule } from './services/operating-schedule-policy';
@@ -87,6 +92,7 @@ export class WorkEventsService {
             participants: true,
             causes: true,
             actions: { causes: true },
+            reviews: { acceptances: true },
           },
         },
         order: { createdAt: 'DESC' },
@@ -275,6 +281,7 @@ export class WorkEventsService {
           status: InvestigationStatus.DRAFT,
           teamVersion: 0,
           analysisVersion: 0,
+          revision: 1,
           factualNarrative: null,
           analysisMethod: null,
           conclusions: null,
@@ -520,6 +527,9 @@ export class WorkEventsService {
           })),
         })
       : null;
+    const latestReview = investigation?.reviews
+      .slice()
+      .sort((left, right) => right.sequence - left.sequence)[0];
     return {
       id: event.id,
       type: event.type,
@@ -561,6 +571,7 @@ export class WorkEventsService {
         ? {
             id: investigation.id,
             status: investigation.status,
+            revision: investigation.revision,
             team_version: investigation.teamVersion,
             team_ready_for_closure: teamEvaluation!.readyForClosure,
             team_issues: teamEvaluation!.issues,
@@ -601,6 +612,48 @@ export class WorkEventsService {
               completed_on: action.completedOn,
               cause_ids: action.causes.map((cause) => cause.id),
             })),
+            latest_review: latestReview
+              ? {
+                  id: latestReview.id,
+                  sequence: latestReview.sequence,
+                  status: latestReview.status,
+                  snapshot_hash: latestReview.snapshotHash,
+                  team_version: latestReview.teamVersion,
+                  analysis_version: latestReview.analysisVersion,
+                  submitted_at: latestReview.submittedAt,
+                  reviewed_at: latestReview.reviewedAt,
+                  review_notes: latestReview.reviewNotes,
+                  closed_at: latestReview.closedAt,
+                  close_ready:
+                    latestReview.status ===
+                      InvestigationReviewStatus.APPROVED &&
+                    latestReview.acceptances
+                      .filter(
+                        (acceptance) =>
+                          acceptance.kind ===
+                          InvestigationAcceptanceKind.INVESTIGATOR,
+                      )
+                      .every((acceptance) => Boolean(acceptance.acceptedAt)) &&
+                    latestReview.acceptances.some(
+                      (acceptance) =>
+                        acceptance.kind !==
+                          InvestigationAcceptanceKind.INVESTIGATOR &&
+                        Boolean(acceptance.acceptedAt),
+                    ),
+                  acceptances: latestReview.acceptances.map((acceptance) => ({
+                    id: acceptance.id,
+                    kind: acceptance.kind,
+                    participant_id: acceptance.participantId,
+                    full_name: acceptance.fullName,
+                    role_title: acceptance.roleTitle,
+                    delegation_reference: acceptance.delegationReference,
+                    accepted_at: acceptance.acceptedAt,
+                    link_expires_at: acceptance.tokenUsedAt
+                      ? null
+                      : acceptance.tokenExpiresAt,
+                  })),
+                }
+              : null,
           }
         : null,
       created_at: event.createdAt,

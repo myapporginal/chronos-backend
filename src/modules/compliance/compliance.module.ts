@@ -61,6 +61,13 @@ import { WorkEventInvestigationsService } from './incidents/work-event-investiga
 import { InvestigationCause } from './incidents/entities/investigation-cause.entity';
 import { InvestigationAction } from './incidents/entities/investigation-action.entity';
 import { WorkEventInvestigationAnalysisService } from './incidents/work-event-investigation-analysis.service';
+import { InvestigationReview } from './incidents/entities/investigation-review.entity';
+import { InvestigationAcceptance } from './incidents/entities/investigation-acceptance.entity';
+import { InvestigationTransition } from './incidents/entities/investigation-transition.entity';
+import { WorkEventInvestigationWorkflowService } from './incidents/work-event-investigation-workflow.service';
+import { InvestigationSnapshotService } from './incidents/services/investigation-snapshot.service';
+import { InvestigationAcceptanceTokenService } from './incidents/services/investigation-acceptance-token.service';
+import { PublicInvestigationAcceptanceController } from './incidents/public-investigation-acceptance.controller';
 
 @Module({
   imports: [
@@ -94,6 +101,9 @@ import { WorkEventInvestigationAnalysisService } from './incidents/work-event-in
       InvestigationTeamParticipant,
       InvestigationCause,
       InvestigationAction,
+      InvestigationReview,
+      InvestigationAcceptance,
+      InvestigationTransition,
     ]),
     CompaniesModule,
     ComplianceCyclesModule,
@@ -110,6 +120,7 @@ import { WorkEventInvestigationAnalysisService } from './incidents/work-event-in
     MedicalEvaluationController,
     StandardsController,
     WorkEventsController,
+    PublicInvestigationAcceptanceController,
   ],
   providers: [
     ResponsibleSstService,
@@ -127,6 +138,9 @@ import { WorkEventInvestigationAnalysisService } from './incidents/work-event-in
     WorkEventsService,
     WorkEventInvestigationsService,
     WorkEventInvestigationAnalysisService,
+    WorkEventInvestigationWorkflowService,
+    InvestigationSnapshotService,
+    InvestigationAcceptanceTokenService,
   ],
 })
 export class ComplianceModule {}

@@ -40,6 +40,13 @@ import { UpsertInvestigationTeamDto } from './dtos/investigation-team.dto';
 import { WorkEventInvestigationsService } from './work-event-investigations.service';
 import { UpsertInvestigationAnalysisDto } from './dtos/investigation-analysis.dto';
 import { WorkEventInvestigationAnalysisService } from './work-event-investigation-analysis.service';
+import {
+  AcceptInvestigationAsRepresentativeDto,
+  InvestigationReviewDecision,
+  ReopenInvestigationDto,
+  ReviewInvestigationDto,
+} from './dtos/investigation-workflow.dto';
+import { WorkEventInvestigationWorkflowService } from './work-event-investigation-workflow.service';
 
 @Controller({ path: 'compliance/incidents', version: '1' })
 @ApiTags('Cumplimiento - Reporte de eventos')
@@ -49,7 +56,143 @@ export class WorkEventsController {
     private readonly service: WorkEventsService,
     private readonly investigations: WorkEventInvestigationsService,
     private readonly investigationAnalysis: WorkEventInvestigationAnalysisService,
+    private readonly investigationWorkflow: WorkEventInvestigationWorkflowService,
   ) {}
+
+  @Post(':eventId/investigation/reviews')
+  @RequirePermissions('save:events:own-company')
+  @ApiOperation({ summary: 'Enviar la investigación a revisión técnica' })
+  async submitInvestigationReview(
+    @Param('eventId', new ParseUUIDPipe({ version: '4' })) eventId: string,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    return {
+      detail: 'Expediente congelado y enviado a revisión técnica.',
+      data: await this.investigationWorkflow.submit(
+        companyId,
+        request.user.sub,
+        eventId,
+      ),
+    };
+  }
+
+  @Put(':eventId/investigation/reviews/:reviewId')
+  @RequirePermissions('save:events:own-company')
+  @ApiOperation({ summary: 'Aprobar o devolver la revisión técnica' })
+  async reviewInvestigation(
+    @Param('eventId', new ParseUUIDPipe({ version: '4' })) eventId: string,
+    @Param('reviewId', new ParseUUIDPipe({ version: '4' })) reviewId: string,
+    @Body() dto: ReviewInvestigationDto,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    return {
+      detail:
+        dto.decision === InvestigationReviewDecision.APPROVE
+          ? 'Revisión técnica aprobada.'
+          : 'Expediente devuelto a borrador.',
+      data: await this.investigationWorkflow.review(
+        companyId,
+        request.user.sub,
+        eventId,
+        reviewId,
+        dto,
+      ),
+    };
+  }
+
+  @Post(
+    ':eventId/investigation/reviews/:reviewId/acceptances/:acceptanceId/link',
+  )
+  @RequirePermissions('save:events:own-company')
+  @ApiOperation({
+    summary: 'Generar un enlace de aceptación de un investigador',
+  })
+  async createInvestigatorAcceptanceLink(
+    @Param('eventId', new ParseUUIDPipe({ version: '4' })) eventId: string,
+    @Param('reviewId', new ParseUUIDPipe({ version: '4' })) reviewId: string,
+    @Param('acceptanceId', new ParseUUIDPipe({ version: '4' }))
+    acceptanceId: string,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    return {
+      detail: 'Enlace temporal generado. Cópialo antes de cerrar.',
+      data: await this.investigationWorkflow.createParticipantLink(
+        companyId,
+        request.user.sub,
+        eventId,
+        reviewId,
+        acceptanceId,
+      ),
+    };
+  }
+
+  @Post(':eventId/investigation/reviews/:reviewId/representative-acceptance')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('save:events:own-company')
+  @ApiOperation({ summary: 'Aceptar como representante legal o delegado' })
+  async acceptInvestigationAsRepresentative(
+    @Param('eventId', new ParseUUIDPipe({ version: '4' })) eventId: string,
+    @Param('reviewId', new ParseUUIDPipe({ version: '4' })) reviewId: string,
+    @Body() dto: AcceptInvestigationAsRepresentativeDto,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    return {
+      detail: 'Aceptación vinculada a la versión revisada.',
+      data: await this.investigationWorkflow.acceptAsRepresentative(
+        companyId,
+        request.user.sub,
+        eventId,
+        reviewId,
+        dto,
+      ),
+    };
+  }
+
+  @Post(':eventId/investigation/reviews/:reviewId/close')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('save:events:own-company')
+  @ApiOperation({ summary: 'Cerrar la investigación aprobada y aceptada' })
+  async closeInvestigation(
+    @Param('eventId', new ParseUUIDPipe({ version: '4' })) eventId: string,
+    @Param('reviewId', new ParseUUIDPipe({ version: '4' })) reviewId: string,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    return {
+      detail: 'Investigación cerrada con snapshot inmutable.',
+      data: await this.investigationWorkflow.close(
+        companyId,
+        request.user.sub,
+        eventId,
+        reviewId,
+      ),
+    };
+  }
+
+  @Post(':eventId/investigation/reopen')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('save:events:own-company')
+  @ApiOperation({ summary: 'Reabrir una investigación cerrada con motivo' })
+  async reopenInvestigation(
+    @Param('eventId', new ParseUUIDPipe({ version: '4' })) eventId: string,
+    @Body() dto: ReopenInvestigationDto,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    return {
+      detail: 'Investigación reabierta como una nueva revisión del expediente.',
+      data: await this.investigationWorkflow.reopen(
+        companyId,
+        request.user.sub,
+        eventId,
+        dto.reason,
+      ),
+    };
+  }
 
   @Get()
   @RequirePermissions('view:events:own-company')

@@ -13,6 +13,7 @@ import { InvestigationStatus } from '../types/work-event.types';
 import { InvestigationAction } from './investigation-action.entity';
 import { InvestigationCause } from './investigation-cause.entity';
 import { InvestigationTeamParticipant } from './investigation-team-participant.entity';
+import { InvestigationReview } from './investigation-review.entity';
 import { WorkEvent } from './work-event.entity';
 
 @Entity('work_event_investigations')
@@ -36,6 +37,9 @@ export class WorkEventInvestigation extends BaseEntity {
 
   @Column({ name: 'analysis_version', type: 'smallint', default: 0 })
   analysisVersion!: number;
+
+  @Column({ type: 'smallint', default: 1 })
+  revision!: number;
 
   @Column({ name: 'factual_narrative', type: 'text', nullable: true })
   factualNarrative!: string | null;
@@ -84,4 +88,7 @@ export class WorkEventInvestigation extends BaseEntity {
 
   @OneToMany(() => InvestigationAction, (action) => action.investigation)
   actions!: InvestigationAction[];
+
+  @OneToMany(() => InvestigationReview, (review) => review.investigation)
+  reviews!: InvestigationReview[];
 }
