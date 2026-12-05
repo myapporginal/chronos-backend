@@ -329,6 +329,7 @@ export class EvidenceService {
     companyId: string,
     standardCode: string,
     validityYear: number,
+    allowedTargetTypes: EvidenceTargetType[] = [EvidenceTargetType.STANDARD],
   ): Promise<EvidenceVersionView[]> {
     const links = await this.linkRepository.find({
       where: { companyId, standardCode },
@@ -340,7 +341,8 @@ export class EvidenceService {
       .filter(
         (link) =>
           link.document.validityYear === validityYear &&
-          link.document.sensitivity !== EvidenceSensitivity.MEDICAL,
+          link.document.sensitivity !== EvidenceSensitivity.MEDICAL &&
+          allowedTargetTypes.includes(link.targetType),
       )
       .flatMap((link) =>
         link.document.versions
@@ -354,6 +356,7 @@ export class EvidenceService {
     companyId: string,
     actorId: string,
     versionId: string,
+    allowedTargetTypes: EvidenceTargetType[] = [EvidenceTargetType.STANDARD],
   ) {
     const version = await this.versionRepository.findOne({
       where: { id: versionId, document: { companyId } },
@@ -362,12 +365,12 @@ export class EvidenceService {
     const isStandardDocument = version?.document.links.some(
       (link) =>
         link.standardCode !== null &&
-        link.targetType === EvidenceTargetType.STANDARD,
+        allowedTargetTypes.includes(link.targetType),
     );
     if (
       !version ||
       !isStandardDocument ||
-      version.document.sensitivity !== EvidenceSensitivity.INTERNAL
+      version.document.sensitivity === EvidenceSensitivity.MEDICAL
     ) {
       throw new NotFoundException();
     }

@@ -29,7 +29,11 @@ import type { Response } from 'express';
 import { CreateStandardEvidenceDto } from './dtos/evidence.dto';
 import { EvidenceService } from './evidence.service';
 import { MAX_EVIDENCE_FILE_SIZE_BYTES } from './services/evidence-file-policy';
-import { EvidenceFile, EvidenceVersionView } from './types/evidence.types';
+import {
+  EvidenceFile,
+  EvidenceTargetType,
+  EvidenceVersionView,
+} from './types/evidence.types';
 
 @Controller({ path: 'compliance/evidence', version: '1' })
 @ApiTags('Cumplimiento - Evidencias')
@@ -52,6 +56,7 @@ export class EvidenceController {
       companyId,
       standardCode,
       year,
+      this.allowedTargetTypes(request),
     );
     return {
       detail: 'Evidencias del estándar obtenidas correctamente.',
@@ -153,6 +158,7 @@ export class EvidenceController {
         companyId,
         request.user.sub,
         versionId,
+        this.allowedTargetTypes(request),
       );
     response.setHeader('Content-Type', evidence.mimeType);
     response.setHeader('Content-Length', content.length.toString());
@@ -200,6 +206,22 @@ export class EvidenceController {
       ]);
     }
     return file;
+  }
+
+  private allowedTargetTypes(request: RequestWithUser): EvidenceTargetType[] {
+    const allowed = [
+      EvidenceTargetType.STANDARD,
+      EvidenceTargetType.RESPONSIBLE_SST,
+      EvidenceTargetType.SOCIAL_SECURITY_PAYROLL,
+      EvidenceTargetType.ANNUAL_PLAN_ACTIVITY,
+    ];
+    if (request.user.scopes.includes('view:risk-assessment:own-company')) {
+      allowed.push(
+        EvidenceTargetType.RISK_MATRIX_ARL,
+        EvidenceTargetType.CONTROL_MEASURE,
+      );
+    }
+    return allowed;
   }
 
   private toResponse(item: EvidenceVersionView) {

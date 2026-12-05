@@ -179,8 +179,39 @@ describe('EvidenceService', () => {
     versions[0].document = documents[0];
 
     await expect(
+      service.downloadStandardVersion(companyId, actorId, saved.id, [
+        EvidenceTargetType.MEDICAL_EVALUATION,
+      ]),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('requires the domain target to be explicitly authorized for a standard download', async () => {
+    const saved = await service.saveDomainEvidence({
+      companyId,
+      actorId,
+      validityYear: 2026,
+      classification: 'arl_support',
+      sensitivity: EvidenceSensitivity.RESTRICTED,
+      target: {
+        type: EvidenceTargetType.RISK_MATRIX_ARL,
+        id: targetId,
+      },
+      standardCodes: ['ART9-16'],
+      file: pdfFile('arl.pdf', 'support'),
+    });
+    documents[0].links = links;
+    versions[0].document = documents[0];
+
+    await expect(
       service.downloadStandardVersion(companyId, actorId, saved.id),
     ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      service.downloadStandardVersion(companyId, actorId, saved.id, [
+        EvidenceTargetType.RISK_MATRIX_ARL,
+      ]),
+    ).resolves.toEqual(
+      expect.objectContaining({ content: expect.any(Buffer) }),
+    );
   });
 });
 
