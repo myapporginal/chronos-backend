@@ -32,7 +32,7 @@ export class CopasstCommitment extends BaseEntity {
   @Column({ name: 'last_followed_on', type: 'date', nullable: true })
   lastFollowedOn!: string | null;
 
-  @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
+  @Column({ name: 'follow_ups', type: 'jsonb', default: () => "'[]'::jsonb" })
   followUps!: CopasstCommitmentFollowUp[];
 
   @Column({ name: 'created_by', type: 'uuid' })
