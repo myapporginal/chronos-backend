@@ -36,12 +36,17 @@ import {
   UpsertOperatingScheduleDto,
 } from './dtos/work-event.dto';
 import { WorkEventsService } from './work-events.service';
+import { UpsertInvestigationTeamDto } from './dtos/investigation-team.dto';
+import { WorkEventInvestigationsService } from './work-event-investigations.service';
 
 @Controller({ path: 'compliance/incidents', version: '1' })
 @ApiTags('Cumplimiento - Reporte de eventos')
 @ApiBearerAuth()
 export class WorkEventsController {
-  constructor(private readonly service: WorkEventsService) {}
+  constructor(
+    private readonly service: WorkEventsService,
+    private readonly investigations: WorkEventInvestigationsService,
+  ) {}
 
   @Get()
   @RequirePermissions('view:events:own-company')
@@ -69,6 +74,28 @@ export class WorkEventsController {
     return {
       detail: 'Evento de trabajo registrado correctamente.',
       data: await this.service.createEvent(companyId, request.user.sub, dto),
+    };
+  }
+
+  @Put(':eventId/investigation/team')
+  @RequirePermissions('save:events:own-company')
+  @ApiOperation({
+    summary: 'Guardar una nueva versión del equipo investigador',
+  })
+  async saveInvestigationTeam(
+    @Param('eventId', new ParseUUIDPipe({ version: '4' })) eventId: string,
+    @Body() dto: UpsertInvestigationTeamDto,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    return {
+      detail: 'Equipo investigador guardado correctamente.',
+      data: await this.investigations.saveTeam(
+        companyId,
+        request.user.sub,
+        eventId,
+        dto,
+      ),
     };
   }
 

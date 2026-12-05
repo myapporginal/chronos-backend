@@ -5,6 +5,7 @@ import { LegalCalendarVersion } from './entities/legal-calendar-version.entity';
 import { OperatingSchedule } from './entities/operating-schedule.entity';
 import { WorkEventReport } from './entities/work-event-report.entity';
 import { WorkEvent } from './entities/work-event.entity';
+import { WorkEventInvestigation } from './entities/work-event-investigation.entity';
 import {
   AccidentSeverity,
   HolidayPolicy,
@@ -65,10 +66,17 @@ describe('WorkEventsService', () => {
         }),
       ]),
     };
+    const investigationRepository = {
+      create: jest.fn((value) =>
+        Object.assign(new WorkEventInvestigation(), value),
+      ),
+      save: jest.fn(async (value) => value),
+    };
     const manager = {
       getRepository: jest.fn((entity) => {
         if (entity === WorkEvent) return eventRepository;
         if (entity === WorkEventReport) return reportRepository;
+        if (entity === WorkEventInvestigation) return investigationRepository;
         throw new Error('Unexpected repository');
       }),
     } as unknown as EntityManager;

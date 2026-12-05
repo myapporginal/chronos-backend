@@ -4,10 +4,18 @@ import { WorkArea } from '@modules/organization-structure/work-areas/work-area.e
 import { WorkCenter } from '@modules/organization-structure/work-centers/work-center.entity';
 import { Company } from '@modules/organization-structure/companies/companies.entity';
 import { Hazard } from '@modules/risk-management/hazards/hazard.entity';
-import { Column, Entity, JoinColumn, ManyToOne, OneToMany } from 'typeorm';
+import {
+  Column,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  OneToMany,
+  OneToOne,
+} from 'typeorm';
 import { AccidentSeverity, WorkEventType } from '../types/work-event.types';
 import { LegalCalendarVersion } from './legal-calendar-version.entity';
 import { WorkEventReport } from './work-event-report.entity';
+import { WorkEventInvestigation } from './work-event-investigation.entity';
 
 @Entity('work_events')
 export class WorkEvent extends BaseEntity {
@@ -87,4 +95,10 @@ export class WorkEvent extends BaseEntity {
   legalCalendarVersion!: LegalCalendarVersion;
   @OneToMany(() => WorkEventReport, (report) => report.event)
   reports!: WorkEventReport[];
+
+  @OneToOne(
+    () => WorkEventInvestigation,
+    (investigation) => investigation.event,
+  )
+  investigation!: WorkEventInvestigation | null;
 }

@@ -30,8 +30,10 @@ import {
 import { LegalCalendarVersion } from './entities/legal-calendar-version.entity';
 import { OperatingSchedule } from './entities/operating-schedule.entity';
 import { WorkEventReport } from './entities/work-event-report.entity';
+import { WorkEventInvestigation } from './entities/work-event-investigation.entity';
 import { WorkEvent } from './entities/work-event.entity';
-import { WorkEventType } from './types/work-event.types';
+import { InvestigationStatus, WorkEventType } from './types/work-event.types';
+import { evaluateInvestigationTeam } from './services/investigation-team-policy';
 import { resolveOperatingSchedule } from './services/operating-schedule-policy';
 import {
   buildWorkEventObligations,
@@ -80,6 +82,7 @@ export class WorkEventsService {
           workArea: true,
           hazard: true,
           reports: true,
+          investigation: { participants: true },
         },
         order: { createdAt: 'DESC' },
       }),
@@ -233,6 +236,7 @@ export class WorkEventsService {
     const event = await this.dataSource.transaction(async (manager) => {
       const events = manager.getRepository(WorkEvent);
       const reports = manager.getRepository(WorkEventReport);
+      const investigations = manager.getRepository(WorkEventInvestigation);
       const created = await events.save(
         events.create({
           id: randomUUID(),
@@ -256,6 +260,19 @@ export class WorkEventsService {
           operatingScheduleSnapshot: scheduleSnapshot,
           createdBy: actorId,
           updatedBy: actorId,
+        }),
+      );
+      await investigations.save(
+        investigations.create({
+          id: randomUUID(),
+          companyId,
+          eventId: created.id,
+          status: InvestigationStatus.DRAFT,
+          teamVersion: 0,
+          createdBy: actorId,
+          updatedBy: actorId,
+          closedAt: null,
+          closedBy: null,
         }),
       );
       if (obligations.reportRecipients.length > 0) {
@@ -476,6 +493,14 @@ export class WorkEventsService {
       Awaited<ReturnType<EvidenceService['listDomainEvidence']>>
     >,
   ) {
+    const investigation = event.investigation;
+    const teamEvaluation = investigation
+      ? evaluateInvestigationTeam(
+          event.type,
+          event.accidentSeverity,
+          investigation.participants,
+        )
+      : null;
     return {
       id: event.id,
       type: event.type,
@@ -513,6 +538,27 @@ export class WorkEventsService {
           uploaded_at: item.uploadedAt,
         })),
       })),
+      investigation: investigation
+        ? {
+            id: investigation.id,
+            status: investigation.status,
+            team_version: investigation.teamVersion,
+            team_ready_for_closure: teamEvaluation!.readyForClosure,
+            team_issues: teamEvaluation!.issues,
+            participants: investigation.participants.map((participant) => ({
+              id: participant.id,
+              team_version: participant.teamVersion,
+              role: participant.role,
+              source: participant.source,
+              employee_id: participant.employeeId,
+              full_name: participant.fullName,
+              role_title: participant.roleTitle,
+              organization: participant.organization,
+              license_number: participant.licenseNumber,
+              license_issued_by: participant.licenseIssuedBy,
+            })),
+          }
+        : null,
       created_at: event.createdAt,
     };
   }

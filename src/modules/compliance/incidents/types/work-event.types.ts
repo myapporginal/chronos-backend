@@ -25,6 +25,24 @@ export enum HolidayPolicy {
   COLOMBIA_LAW_51_1983 = 'colombia_law_51_1983',
 }
 
+export enum InvestigationStatus {
+  DRAFT = 'draft',
+  CLOSED = 'closed',
+}
+
+export enum InvestigationParticipantRole {
+  AREA_RESPONSIBLE = 'area_responsible',
+  COPASST_OR_VIGIA = 'copasst_or_vigia',
+  SST_RESPONSIBLE = 'sst_responsible',
+  LICENSED_SST_PROFESSIONAL = 'licensed_sst_professional',
+  OTHER = 'other',
+}
+
+export enum InvestigationParticipantSource {
+  INTERNAL = 'internal',
+  EXTERNAL = 'external',
+}
+
 export interface FieldIssue {
   field: string;
   message: string;
