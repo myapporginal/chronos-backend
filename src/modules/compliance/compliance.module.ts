@@ -58,6 +58,9 @@ import { WorkEventsService } from './incidents/work-events.service';
 import { WorkEventInvestigation } from './incidents/entities/work-event-investigation.entity';
 import { InvestigationTeamParticipant } from './incidents/entities/investigation-team-participant.entity';
 import { WorkEventInvestigationsService } from './incidents/work-event-investigations.service';
+import { InvestigationCause } from './incidents/entities/investigation-cause.entity';
+import { InvestigationAction } from './incidents/entities/investigation-action.entity';
+import { WorkEventInvestigationAnalysisService } from './incidents/work-event-investigation-analysis.service';
 
 @Module({
   imports: [
@@ -89,6 +92,8 @@ import { WorkEventInvestigationsService } from './incidents/work-event-investiga
       WorkEventReport,
       WorkEventInvestigation,
       InvestigationTeamParticipant,
+      InvestigationCause,
+      InvestigationAction,
     ]),
     CompaniesModule,
     ComplianceCyclesModule,
@@ -121,6 +126,7 @@ import { WorkEventInvestigationsService } from './incidents/work-event-investiga
     MedicalEvaluationService,
     WorkEventsService,
     WorkEventInvestigationsService,
+    WorkEventInvestigationAnalysisService,
   ],
 })
 export class ComplianceModule {}

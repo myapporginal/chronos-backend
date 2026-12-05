@@ -10,6 +10,8 @@ import {
   Unique,
 } from 'typeorm';
 import { InvestigationStatus } from '../types/work-event.types';
+import { InvestigationAction } from './investigation-action.entity';
+import { InvestigationCause } from './investigation-cause.entity';
 import { InvestigationTeamParticipant } from './investigation-team-participant.entity';
 import { WorkEvent } from './work-event.entity';
 
@@ -31,6 +33,23 @@ export class WorkEventInvestigation extends BaseEntity {
 
   @Column({ name: 'team_version', type: 'smallint', default: 0 })
   teamVersion!: number;
+
+  @Column({ name: 'analysis_version', type: 'smallint', default: 0 })
+  analysisVersion!: number;
+
+  @Column({ name: 'factual_narrative', type: 'text', nullable: true })
+  factualNarrative!: string | null;
+
+  @Column({
+    name: 'analysis_method',
+    type: 'varchar',
+    length: 120,
+    nullable: true,
+  })
+  analysisMethod!: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  conclusions!: string | null;
 
   @Column({ name: 'created_by', type: 'uuid' })
   createdBy!: string;
@@ -59,4 +78,10 @@ export class WorkEventInvestigation extends BaseEntity {
     (participant) => participant.investigation,
   )
   participants!: InvestigationTeamParticipant[];
+
+  @OneToMany(() => InvestigationCause, (cause) => cause.investigation)
+  causes!: InvestigationCause[];
+
+  @OneToMany(() => InvestigationAction, (action) => action.investigation)
+  actions!: InvestigationAction[];
 }

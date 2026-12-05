@@ -34,6 +34,7 @@ import { WorkEventInvestigation } from './entities/work-event-investigation.enti
 import { WorkEvent } from './entities/work-event.entity';
 import { InvestigationStatus, WorkEventType } from './types/work-event.types';
 import { evaluateInvestigationTeam } from './services/investigation-team-policy';
+import { evaluateInvestigationAnalysis } from './services/investigation-analysis-policy';
 import { resolveOperatingSchedule } from './services/operating-schedule-policy';
 import {
   buildWorkEventObligations,
@@ -82,7 +83,11 @@ export class WorkEventsService {
           workArea: true,
           hazard: true,
           reports: true,
-          investigation: { participants: true },
+          investigation: {
+            participants: true,
+            causes: true,
+            actions: { causes: true },
+          },
         },
         order: { createdAt: 'DESC' },
       }),
@@ -269,6 +274,10 @@ export class WorkEventsService {
           eventId: created.id,
           status: InvestigationStatus.DRAFT,
           teamVersion: 0,
+          analysisVersion: 0,
+          factualNarrative: null,
+          analysisMethod: null,
+          conclusions: null,
           createdBy: actorId,
           updatedBy: actorId,
           closedAt: null,
@@ -501,6 +510,16 @@ export class WorkEventsService {
           investigation.participants,
         )
       : null;
+    const analysisEvaluation = investigation
+      ? evaluateInvestigationAnalysis({
+          factualNarrative: investigation.factualNarrative,
+          conclusions: investigation.conclusions,
+          causes: investigation.causes,
+          actions: investigation.actions.map((action) => ({
+            causeIds: action.causes.map((cause) => cause.id),
+          })),
+        })
+      : null;
     return {
       id: event.id,
       type: event.type,
@@ -545,6 +564,12 @@ export class WorkEventsService {
             team_version: investigation.teamVersion,
             team_ready_for_closure: teamEvaluation!.readyForClosure,
             team_issues: teamEvaluation!.issues,
+            analysis_version: investigation.analysisVersion,
+            factual_narrative: investigation.factualNarrative,
+            analysis_method: investigation.analysisMethod,
+            conclusions: investigation.conclusions,
+            analysis_ready_for_review: analysisEvaluation!.readyForReview,
+            analysis_issues: analysisEvaluation!.issues,
             participants: investigation.participants.map((participant) => ({
               id: participant.id,
               team_version: participant.teamVersion,
@@ -556,6 +581,25 @@ export class WorkEventsService {
               organization: participant.organization,
               license_number: participant.licenseNumber,
               license_issued_by: participant.licenseIssuedBy,
+            })),
+            causes: investigation.causes.map((cause) => ({
+              id: cause.id,
+              analysis_version: cause.analysisVersion,
+              level: cause.level,
+              nature: cause.nature,
+              description: cause.description,
+              evidence_note: cause.evidenceNote,
+            })),
+            actions: investigation.actions.map((action) => ({
+              id: action.id,
+              analysis_version: action.analysisVersion,
+              description: action.description,
+              intervention_level: action.interventionLevel,
+              responsible_name: action.responsibleName,
+              due_on: action.dueOn,
+              status: action.status,
+              completed_on: action.completedOn,
+              cause_ids: action.causes.map((cause) => cause.id),
             })),
           }
         : null,

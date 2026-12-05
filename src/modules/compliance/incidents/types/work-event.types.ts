@@ -43,6 +43,28 @@ export enum InvestigationParticipantSource {
   EXTERNAL = 'external',
 }
 
+export enum InvestigationCauseLevel {
+  IMMEDIATE = 'immediate',
+  BASIC = 'basic',
+}
+
+export enum InvestigationCauseNature {
+  ACT = 'act',
+  CONDITION = 'condition',
+}
+
+export enum InvestigationActionInterventionLevel {
+  SOURCE = 'source',
+  WORK_ENVIRONMENT = 'work_environment',
+  WORKER = 'worker',
+}
+
+export enum InvestigationActionStatus {
+  PENDING = 'pending',
+  IN_PROGRESS = 'in_progress',
+  COMPLETED = 'completed',
+}
+
 export interface FieldIssue {
   field: string;
   message: string;

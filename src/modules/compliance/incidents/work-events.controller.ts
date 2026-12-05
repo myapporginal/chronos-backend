@@ -38,6 +38,8 @@ import {
 import { WorkEventsService } from './work-events.service';
 import { UpsertInvestigationTeamDto } from './dtos/investigation-team.dto';
 import { WorkEventInvestigationsService } from './work-event-investigations.service';
+import { UpsertInvestigationAnalysisDto } from './dtos/investigation-analysis.dto';
+import { WorkEventInvestigationAnalysisService } from './work-event-investigation-analysis.service';
 
 @Controller({ path: 'compliance/incidents', version: '1' })
 @ApiTags('Cumplimiento - Reporte de eventos')
@@ -46,6 +48,7 @@ export class WorkEventsController {
   constructor(
     private readonly service: WorkEventsService,
     private readonly investigations: WorkEventInvestigationsService,
+    private readonly investigationAnalysis: WorkEventInvestigationAnalysisService,
   ) {}
 
   @Get()
@@ -58,6 +61,26 @@ export class WorkEventsController {
     return {
       detail: 'Eventos de trabajo obtenidos correctamente.',
       data: await this.service.getOverview(companyId),
+    };
+  }
+
+  @Put(':eventId/investigation/analysis')
+  @RequirePermissions('save:events:own-company')
+  @ApiOperation({ summary: 'Guardar una nueva versión del análisis causal' })
+  async saveInvestigationAnalysis(
+    @Param('eventId', new ParseUUIDPipe({ version: '4' })) eventId: string,
+    @Body() dto: UpsertInvestigationAnalysisDto,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    return {
+      detail: 'Análisis causal guardado correctamente.',
+      data: await this.investigationAnalysis.saveAnalysis(
+        companyId,
+        request.user.sub,
+        eventId,
+        dto,
+      ),
     };
   }
 
