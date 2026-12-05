@@ -136,6 +136,17 @@ export class DefaultsPermissions1776550801422 implements Seeder {
         description:
           'Aceptar el Plan Anual de Trabajo como representante legal',
       },
+      {
+        id: '6da7d310-5636-4974-844e-3caa904f1501',
+        name: 'view:events:own-company',
+        description: 'Ver eventos de trabajo y sus soportes privados',
+      },
+      {
+        id: '6da7d310-5636-4974-844e-3caa904f1502',
+        name: 'save:events:own-company',
+        description:
+          'Registrar eventos, radicaciones, soportes y horarios operativos',
+      },
     ];
 
     for (const permission of permissions) {

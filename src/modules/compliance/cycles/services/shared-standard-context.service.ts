@@ -37,6 +37,22 @@ export class SharedStandardContextService {
     domain: SharedComplianceDomain,
     now = new Date(),
   ): Promise<SharedStandardContext> {
+    const applicableArticle = await this.resolveApplicableArticle(
+      companyId,
+      reference,
+      now,
+    );
+    return {
+      applicableArticle,
+      standardCodes: resolveSharedStandardCodes(domain, applicableArticle),
+    };
+  }
+
+  async resolveApplicableArticle(
+    companyId: string,
+    reference: string | Date,
+    now = new Date(),
+  ): Promise<number> {
     const referenceDate = this.asReferenceDate(reference);
     const year = Number(dateInColombia(referenceDate).slice(0, 4));
     const cycle = await this.cycleRepository.findOne({
@@ -70,10 +86,7 @@ export class SharedStandardContextService {
     }
 
     if (applicableArticle === null) throw new NotFoundException();
-    return {
-      applicableArticle,
-      standardCodes: resolveSharedStandardCodes(domain, applicableArticle),
-    };
+    return applicableArticle;
   }
 
   private asReferenceDate(reference: string | Date): Date {

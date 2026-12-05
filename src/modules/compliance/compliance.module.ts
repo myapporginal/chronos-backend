@@ -46,6 +46,15 @@ import { ControlMeasure } from '@modules/risk-management/control-measures/contro
 import { StandardsController } from './standards/standards.controller';
 import { ComplianceCyclesModule } from './cycles/compliance-cycles.module';
 import { EvidenceModule } from '@modules/evidence/evidence.module';
+import { WorkCenter } from '@modules/organization-structure/work-centers/work-center.entity';
+import { WorkArea } from '@modules/organization-structure/work-areas/work-area.entity';
+import { Hazard } from '@modules/risk-management/hazards/hazard.entity';
+import { LegalCalendarVersion } from './incidents/entities/legal-calendar-version.entity';
+import { OperatingSchedule } from './incidents/entities/operating-schedule.entity';
+import { WorkEventReport } from './incidents/entities/work-event-report.entity';
+import { WorkEvent } from './incidents/entities/work-event.entity';
+import { WorkEventsController } from './incidents/work-events.controller';
+import { WorkEventsService } from './incidents/work-events.service';
 
 @Module({
   imports: [
@@ -68,6 +77,13 @@ import { EvidenceModule } from '@modules/evidence/evidence.module';
       MedicalEvaluationRevision,
       ControlMeasure,
       HighRiskPensionPeriod,
+      WorkCenter,
+      WorkArea,
+      Hazard,
+      LegalCalendarVersion,
+      OperatingSchedule,
+      WorkEvent,
+      WorkEventReport,
     ]),
     CompaniesModule,
     ComplianceCyclesModule,
@@ -83,6 +99,7 @@ import { EvidenceModule } from '@modules/evidence/evidence.module';
     AnnualPlanController,
     MedicalEvaluationController,
     StandardsController,
+    WorkEventsController,
   ],
   providers: [
     ResponsibleSstService,
@@ -97,6 +114,7 @@ import { EvidenceModule } from '@modules/evidence/evidence.module';
     AnnualPlanService,
     AnnualPlanSnapshotService,
     MedicalEvaluationService,
+    WorkEventsService,
   ],
 })
 export class ComplianceModule {}

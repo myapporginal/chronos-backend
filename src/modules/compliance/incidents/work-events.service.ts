@@ -1,0 +1,530 @@
+import { NotFoundException } from '@common/exceptions/not-found.exception';
+import { ValidationException } from '@common/exceptions/validation.exception';
+import { SharedStandardContextService } from '@modules/compliance/cycles/services/shared-standard-context.service';
+import { EvidenceService } from '@modules/evidence/evidence.service';
+import {
+  EvidenceFile,
+  EvidenceSensitivity,
+  EvidenceTargetType,
+} from '@modules/evidence/types/evidence.types';
+import { Employee } from '@modules/organization-structure/employees/employee.entity';
+import { WorkArea } from '@modules/organization-structure/work-areas/work-area.entity';
+import { WorkCenter } from '@modules/organization-structure/work-centers/work-center.entity';
+import { Hazard } from '@modules/risk-management/hazards/hazard.entity';
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { randomUUID } from 'node:crypto';
+import {
+  DataSource,
+  IsNull,
+  LessThanOrEqual,
+  MoreThanOrEqual,
+  Repository,
+} from 'typeorm';
+import {
+  CreateWorkEventDto,
+  SubmitWorkEventReportDto,
+  UpsertOperatingScheduleDto,
+  UploadWorkEventReportEvidenceDto,
+} from './dtos/work-event.dto';
+import { LegalCalendarVersion } from './entities/legal-calendar-version.entity';
+import { OperatingSchedule } from './entities/operating-schedule.entity';
+import { WorkEventReport } from './entities/work-event-report.entity';
+import { WorkEvent } from './entities/work-event.entity';
+import { WorkEventType } from './types/work-event.types';
+import { resolveOperatingSchedule } from './services/operating-schedule-policy';
+import {
+  buildWorkEventObligations,
+  validateWorkEventShape,
+} from './services/work-event-obligation-policy';
+
+@Injectable()
+export class WorkEventsService {
+  constructor(
+    @InjectRepository(WorkEvent)
+    private readonly eventRepository: Repository<WorkEvent>,
+    @InjectRepository(WorkEventReport)
+    private readonly reportRepository: Repository<WorkEventReport>,
+    @InjectRepository(OperatingSchedule)
+    private readonly scheduleRepository: Repository<OperatingSchedule>,
+    @InjectRepository(LegalCalendarVersion)
+    private readonly calendarRepository: Repository<LegalCalendarVersion>,
+    @InjectRepository(Employee)
+    private readonly employeeRepository: Repository<Employee>,
+    @InjectRepository(WorkCenter)
+    private readonly workCenterRepository: Repository<WorkCenter>,
+    @InjectRepository(WorkArea)
+    private readonly workAreaRepository: Repository<WorkArea>,
+    @InjectRepository(Hazard)
+    private readonly hazardRepository: Repository<Hazard>,
+    private readonly standardContext: SharedStandardContextService,
+    private readonly evidenceService: EvidenceService,
+    private readonly dataSource: DataSource,
+  ) {}
+
+  async getOverview(companyId: string) {
+    const [
+      events,
+      schedules,
+      calendar,
+      employees,
+      workCenters,
+      workAreas,
+      hazards,
+    ] = await Promise.all([
+      this.eventRepository.find({
+        where: { companyId },
+        relations: {
+          employee: true,
+          workCenter: true,
+          workArea: true,
+          hazard: true,
+          reports: true,
+        },
+        order: { createdAt: 'DESC' },
+      }),
+      this.scheduleRepository.find({ where: { companyId } }),
+      this.calendarRepository.findOne({
+        where: { countryCode: 'CO' },
+        order: { effectiveFrom: 'DESC' },
+      }),
+      this.employeeRepository.find({
+        where: { workCenter: { companyId }, isActive: true },
+        relations: { workCenter: true },
+        order: { firstName: 'ASC', lastName: 'ASC' },
+      }),
+      this.workCenterRepository.find({
+        where: { companyId, isActive: true },
+        order: { name: 'ASC' },
+      }),
+      this.workAreaRepository.find({
+        where: { workCenter: { companyId } },
+        relations: { workCenter: true },
+        order: { name: 'ASC' },
+      }),
+      this.hazardRepository.find({
+        where: [{ companyId }, { companyId: IsNull() }],
+        order: { name: 'ASC' },
+      }),
+    ]);
+    const reportIds = events.flatMap((event) =>
+      event.reports.map((report) => report.id),
+    );
+    const evidence = await this.evidenceService.listDomainEvidence(
+      companyId,
+      EvidenceTargetType.WORK_EVENT_REPORT,
+      reportIds,
+    );
+    const evidenceByReport = evidence.reduce((grouped, item) => {
+      const items = grouped.get(item.targetId) ?? [];
+      items.push(item);
+      grouped.set(item.targetId, items);
+      return grouped;
+    }, new Map<string, typeof evidence>());
+
+    return {
+      legal_calendar: calendar
+        ? {
+            id: calendar.id,
+            code: calendar.code,
+            timezone: calendar.timezone,
+            working_weekdays: calendar.workingWeekdays,
+            source_title: calendar.sourceTitle,
+            source_url: calendar.sourceUrl,
+          }
+        : null,
+      schedules: schedules.map((schedule) => this.toScheduleView(schedule)),
+      options: {
+        employees: employees.map((employee) => ({
+          id: employee.id,
+          name: `${employee.firstName} ${employee.lastName}`,
+          work_center_id: employee.workCenterId,
+        })),
+        work_centers: workCenters.map((center) => ({
+          id: center.id,
+          name: center.name,
+        })),
+        work_areas: workAreas.map((area) => ({
+          id: area.id,
+          name: area.name,
+          work_center_id: area.workCenterId,
+        })),
+        hazards: hazards.map((hazard) => ({
+          id: hazard.id,
+          name: hazard.name,
+        })),
+      },
+      events: events.map((event) =>
+        this.toDetailedView(event, evidenceByReport),
+      ),
+    };
+  }
+
+  async createEvent(
+    companyId: string,
+    actorId: string,
+    dto: CreateWorkEventDto,
+  ) {
+    const issues = validateWorkEventShape(dto);
+    this.validateDiagnosisMetadata(dto, issues);
+    if (issues.length > 0) throw new ValidationException(issues);
+
+    const anchorDate = dto.diagnosisReceivedOn ?? dto.occurredOn!;
+    const applicableArticle =
+      await this.standardContext.resolveApplicableArticle(
+        companyId,
+        anchorDate,
+      );
+    if (applicableArticle !== 9) {
+      throw new ValidationException([
+        {
+          field: 'type',
+          message:
+            'Este registro solo está disponible para empresas sujetas al Artículo 9.',
+        },
+      ]);
+    }
+
+    const [employee, workCenter, schedules, calendar] = await Promise.all([
+      this.employeeRepository.findOne({
+        where: { id: dto.employeeId, workCenter: { companyId } },
+        relations: { workCenter: true },
+      }),
+      this.workCenterRepository.findOne({
+        where: { id: dto.workCenterId, companyId },
+      }),
+      this.scheduleRepository.find({ where: { companyId } }),
+      this.calendarRepository.findOne({
+        where: [
+          {
+            countryCode: 'CO',
+            effectiveFrom: LessThanOrEqual(anchorDate),
+            effectiveTo: IsNull(),
+          },
+          {
+            countryCode: 'CO',
+            effectiveFrom: LessThanOrEqual(anchorDate),
+            effectiveTo: MoreThanOrEqual(anchorDate),
+          },
+        ],
+        order: { effectiveFrom: 'DESC' },
+      }),
+    ]);
+    if (!employee || !workCenter || !calendar) throw new NotFoundException();
+    await this.validateOptionalReferences(companyId, dto);
+
+    const obligations = buildWorkEventObligations(
+      dto,
+      calendar.workingWeekdays,
+    );
+    const schedule = resolveOperatingSchedule(schedules, dto.workCenterId);
+    const scheduleSnapshot = schedule
+      ? {
+          schedule_id: schedule.id,
+          work_center_id: schedule.workCenterId,
+          timezone: schedule.timezone,
+          working_weekdays: schedule.workingWeekdays,
+          starts_at: schedule.startsAt,
+          ends_at: schedule.endsAt,
+          inherited: schedule.inherited,
+        }
+      : null;
+
+    const event = await this.dataSource.transaction(async (manager) => {
+      const events = manager.getRepository(WorkEvent);
+      const reports = manager.getRepository(WorkEventReport);
+      const created = await events.save(
+        events.create({
+          id: randomUUID(),
+          companyId,
+          employeeId: dto.employeeId,
+          workCenterId: dto.workCenterId,
+          workAreaId: dto.workAreaId ?? null,
+          hazardId: dto.hazardId ?? null,
+          type: dto.type,
+          accidentSeverity: dto.accidentSeverity ?? null,
+          occurredOn: dto.occurredOn ?? null,
+          occurredTime: dto.occurredTime ?? null,
+          diagnosisReceivedOn: dto.diagnosisReceivedOn ?? null,
+          diagnosisIssuer: dto.diagnosisIssuer?.trim() || null,
+          diagnosisReference: dto.diagnosisReference?.trim() || null,
+          factualSummary: dto.factualSummary.trim(),
+          mechanism: dto.mechanism?.trim() || null,
+          legalCalendarVersionId: calendar.id,
+          reportDueOn: obligations.reportDueOn,
+          investigationDueOn: obligations.investigationDueOn,
+          operatingScheduleSnapshot: scheduleSnapshot,
+          createdBy: actorId,
+          updatedBy: actorId,
+        }),
+      );
+      if (obligations.reportRecipients.length > 0) {
+        await reports.save(
+          obligations.reportRecipients.map((recipient) =>
+            reports.create({
+              id: randomUUID(),
+              companyId,
+              eventId: created.id,
+              recipient,
+              submittedOn: null,
+              filingNumber: null,
+              channel: null,
+              submittedBy: null,
+            }),
+          ),
+        );
+      }
+      return created;
+    });
+
+    return this.toView(event, scheduleSnapshot);
+  }
+
+  async submitReport(
+    companyId: string,
+    actorId: string,
+    reportId: string,
+    dto: SubmitWorkEventReportDto,
+  ) {
+    const report = await this.reportRepository.findOne({
+      where: { id: reportId, companyId },
+      relations: { event: true },
+    });
+    if (!report) throw new NotFoundException();
+    report.submittedOn = dto.submittedOn;
+    report.filingNumber = dto.filingNumber.trim();
+    report.channel = dto.channel.trim();
+    report.submittedBy = actorId;
+    await this.reportRepository.save(report);
+    return this.toReportView(report);
+  }
+
+  async uploadReportEvidence(
+    companyId: string,
+    actorId: string,
+    reportId: string,
+    dto: UploadWorkEventReportEvidenceDto,
+    file: EvidenceFile,
+  ) {
+    const report = await this.reportRepository.findOne({
+      where: { id: reportId, companyId },
+      relations: { event: true },
+    });
+    if (!report) throw new NotFoundException();
+    const anchorDate =
+      report.event.diagnosisReceivedOn ?? report.event.occurredOn!;
+    return this.evidenceService.saveDomainEvidence({
+      companyId,
+      actorId,
+      validityYear: Number(anchorDate.slice(0, 4)),
+      classification: dto.evidenceType,
+      sensitivity: EvidenceSensitivity.MEDICAL,
+      target: { type: EvidenceTargetType.WORK_EVENT_REPORT, id: report.id },
+      standardCodes: ['ART9-14'],
+      documentMetadata: { recipient: report.recipient },
+      file,
+    });
+  }
+
+  async downloadEvidence(
+    companyId: string,
+    actorId: string,
+    evidenceId: string,
+  ) {
+    return this.evidenceService.downloadDomainVersion(
+      companyId,
+      actorId,
+      evidenceId,
+      EvidenceTargetType.WORK_EVENT_REPORT,
+    );
+  }
+
+  async upsertOperatingSchedule(
+    companyId: string,
+    actorId: string,
+    workCenterId: string | null,
+    dto: UpsertOperatingScheduleDto,
+  ) {
+    if (dto.timezone !== 'America/Bogota' || dto.startsAt >= dto.endsAt) {
+      throw new ValidationException([
+        {
+          field: dto.timezone !== 'America/Bogota' ? 'timezone' : 'ends_at',
+          message:
+            dto.timezone !== 'America/Bogota'
+              ? 'La zona horaria debe ser America/Bogota.'
+              : 'La hora final debe ser posterior a la hora inicial.',
+        },
+      ]);
+    }
+    if (workCenterId) {
+      const center = await this.workCenterRepository.findOne({
+        where: { id: workCenterId, companyId },
+      });
+      if (!center) throw new NotFoundException();
+    }
+    let schedule = await this.scheduleRepository.findOne({
+      where: {
+        companyId,
+        workCenterId: workCenterId ?? IsNull(),
+      },
+    });
+    schedule ??= this.scheduleRepository.create({
+      id: randomUUID(),
+      companyId,
+      workCenterId,
+      createdBy: actorId,
+    });
+    Object.assign(schedule, {
+      timezone: dto.timezone,
+      workingWeekdays: [...dto.workingWeekdays].sort(),
+      startsAt: dto.startsAt,
+      endsAt: dto.endsAt,
+      updatedBy: actorId,
+    });
+    return this.toScheduleView(await this.scheduleRepository.save(schedule));
+  }
+
+  async deleteOperatingSchedule(
+    companyId: string,
+    workCenterId: string | null,
+  ): Promise<void> {
+    const schedule = await this.scheduleRepository.findOne({
+      where: {
+        companyId,
+        workCenterId: workCenterId ?? IsNull(),
+      },
+    });
+    if (!schedule) throw new NotFoundException();
+    await this.scheduleRepository.remove(schedule);
+  }
+
+  private async validateOptionalReferences(
+    companyId: string,
+    dto: CreateWorkEventDto,
+  ): Promise<void> {
+    if (dto.workAreaId) {
+      const area = await this.workAreaRepository.findOne({
+        where: { id: dto.workAreaId, workCenterId: dto.workCenterId },
+      });
+      if (!area) throw new NotFoundException();
+    }
+    if (dto.hazardId) {
+      const hazard = await this.hazardRepository.findOne({
+        where: [
+          { id: dto.hazardId, companyId },
+          { id: dto.hazardId, companyId: IsNull() },
+        ],
+      });
+      if (!hazard) throw new NotFoundException();
+    }
+  }
+
+  private validateDiagnosisMetadata(
+    dto: CreateWorkEventDto,
+    issues: { field: string; message: string }[],
+  ): void {
+    const isDisease = dto.type === WorkEventType.OCCUPATIONAL_DISEASE;
+    if (isDisease && !dto.diagnosisIssuer?.trim()) {
+      issues.push({
+        field: 'diagnosis_issuer',
+        message: 'Indica la entidad que emitió el diagnóstico.',
+      });
+    }
+    if (isDisease && !dto.diagnosisReference?.trim()) {
+      issues.push({
+        field: 'diagnosis_reference',
+        message: 'Indica la referencia del diagnóstico.',
+      });
+    }
+    if (!isDisease && (dto.diagnosisIssuer || dto.diagnosisReference)) {
+      issues.push({
+        field: 'diagnosis_reference',
+        message:
+          'La referencia del diagnóstico solo corresponde a enfermedad laboral.',
+      });
+    }
+  }
+
+  private toView(event: WorkEvent, schedule: Record<string, unknown> | null) {
+    return {
+      id: event.id,
+      type: event.type,
+      employee_id: event.employeeId,
+      work_center_id: event.workCenterId,
+      report_due_on: event.reportDueOn,
+      investigation_due_on: event.investigationDueOn,
+      legal_calendar_version_id: event.legalCalendarVersionId,
+      operating_schedule: schedule,
+    };
+  }
+
+  private toReportView(report: WorkEventReport) {
+    return {
+      id: report.id,
+      event_id: report.eventId,
+      recipient: report.recipient,
+      submitted_on: report.submittedOn,
+      filing_number: report.filingNumber,
+      channel: report.channel,
+    };
+  }
+
+  private toDetailedView(
+    event: WorkEvent,
+    evidenceByReport: Map<
+      string,
+      Awaited<ReturnType<EvidenceService['listDomainEvidence']>>
+    >,
+  ) {
+    return {
+      id: event.id,
+      type: event.type,
+      accident_severity: event.accidentSeverity,
+      employee: {
+        id: event.employeeId,
+        name: `${event.employee.firstName} ${event.employee.lastName}`,
+      },
+      work_center: { id: event.workCenterId, name: event.workCenter.name },
+      work_area: event.workArea
+        ? { id: event.workAreaId, name: event.workArea.name }
+        : null,
+      hazard: event.hazard
+        ? { id: event.hazardId, name: event.hazard.name }
+        : null,
+      occurred_on: event.occurredOn,
+      occurred_time: event.occurredTime?.slice(0, 5) ?? null,
+      diagnosis_received_on: event.diagnosisReceivedOn,
+      diagnosis_issuer: event.diagnosisIssuer,
+      diagnosis_reference: event.diagnosisReference,
+      factual_summary: event.factualSummary,
+      mechanism: event.mechanism,
+      report_due_on: event.reportDueOn,
+      investigation_due_on: event.investigationDueOn,
+      operating_schedule: event.operatingScheduleSnapshot,
+      reports: event.reports.map((report) => ({
+        ...this.toReportView(report),
+        evidence: (evidenceByReport.get(report.id) ?? []).map((item) => ({
+          id: item.id,
+          document_id: item.documentId,
+          evidence_type: item.classification,
+          original_name: item.originalName,
+          version: item.version,
+          is_current: item.isCurrent,
+          uploaded_at: item.uploadedAt,
+        })),
+      })),
+      created_at: event.createdAt,
+    };
+  }
+
+  private toScheduleView(schedule: OperatingSchedule) {
+    return {
+      id: schedule.id,
+      work_center_id: schedule.workCenterId,
+      timezone: schedule.timezone,
+      working_weekdays: schedule.workingWeekdays,
+      starts_at: schedule.startsAt,
+      ends_at: schedule.endsAt,
+    };
+  }
+}

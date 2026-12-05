@@ -128,6 +128,16 @@ export class DefaultsRolesPermissions1776551143080 implements Seeder {
         permissionId: 'c82ef239-8d96-47fa-864f-9851209b4302',
       },
       {
+        id: '6da7d310-5636-4974-844e-3caa904f1511',
+        roleId: roleCompanyAdmin,
+        permissionId: '6da7d310-5636-4974-844e-3caa904f1501',
+      },
+      {
+        id: '6da7d310-5636-4974-844e-3caa904f1512',
+        roleId: roleCompanyAdmin,
+        permissionId: '6da7d310-5636-4974-844e-3caa904f1502',
+      },
+      {
         id: '49cd5da2-cb70-4d0c-b88f-a1f100e44941',
         roleId: roleLegalRepresentative,
         permissionId: 'c82ef239-8d96-47fa-864f-9851209b4301',

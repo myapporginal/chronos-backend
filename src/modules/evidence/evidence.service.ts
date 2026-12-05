@@ -222,6 +222,26 @@ export class EvidenceService {
     };
   }
 
+  async downloadDomainVersion(
+    companyId: string,
+    actorId: string,
+    versionId: string,
+    targetType: EvidenceTargetType,
+  ) {
+    const version = await this.versionRepository.findOne({
+      where: { id: versionId, document: { companyId } },
+      relations: { document: { links: true } },
+    });
+    const belongsToDomain = version?.document.links.some(
+      (link) =>
+        link.companyId === companyId &&
+        link.targetType === targetType &&
+        link.standardCode === null,
+    );
+    if (!version || !belongsToDomain) throw new NotFoundException();
+    return this.downloadVersion(companyId, actorId, versionId);
+  }
+
   async listDomainEvidence(
     companyId: string,
     targetType: EvidenceTarget['type'],

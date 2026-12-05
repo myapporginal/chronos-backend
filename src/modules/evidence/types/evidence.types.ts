@@ -12,6 +12,7 @@ export enum EvidenceTargetType {
   RISK_MATRIX_ARL = 'risk_matrix_arl',
   CONTROL_MEASURE = 'control_measure',
   STANDARD = 'standard',
+  WORK_EVENT_REPORT = 'work_event_report',
 }
 
 export interface EvidenceFile {
