@@ -70,6 +70,17 @@ import { InvestigationAcceptanceTokenService } from './incidents/services/invest
 import { PublicInvestigationAcceptanceController } from './incidents/public-investigation-acceptance.controller';
 import { InvestigationActionFollowUp } from './incidents/entities/investigation-action-follow-up.entity';
 import { WorkEventInvestigationActionTrackingService } from './incidents/work-event-investigation-action-tracking.service';
+import { CopasstPeriod } from './copasst/entities/copasst-period.entity';
+import { CopasstElector } from './copasst/entities/copasst-elector.entity';
+import { CopasstCandidate } from './copasst/entities/copasst-candidate.entity';
+import { CopasstBallot } from './copasst/entities/copasst-ballot.entity';
+import { CopasstMember } from './copasst/entities/copasst-member.entity';
+import {
+  CopasstController,
+  PublicCopasstElectionController,
+} from './copasst/copasst.controller';
+import { CopasstService } from './copasst/copasst.service';
+import { CopasstVotingTokenService } from './copasst/copasst-voting-token.service';
 
 @Module({
   imports: [
@@ -107,6 +118,11 @@ import { WorkEventInvestigationActionTrackingService } from './incidents/work-ev
       InvestigationReview,
       InvestigationAcceptance,
       InvestigationTransition,
+      CopasstPeriod,
+      CopasstElector,
+      CopasstCandidate,
+      CopasstBallot,
+      CopasstMember,
     ]),
     CompaniesModule,
     ComplianceCyclesModule,
@@ -124,6 +140,8 @@ import { WorkEventInvestigationActionTrackingService } from './incidents/work-ev
     StandardsController,
     WorkEventsController,
     PublicInvestigationAcceptanceController,
+    CopasstController,
+    PublicCopasstElectionController,
   ],
   providers: [
     ResponsibleSstService,
@@ -145,6 +163,8 @@ import { WorkEventInvestigationActionTrackingService } from './incidents/work-ev
     InvestigationSnapshotService,
     InvestigationAcceptanceTokenService,
     WorkEventInvestigationActionTrackingService,
+    CopasstService,
+    CopasstVotingTokenService,
   ],
 })
 export class ComplianceModule {}
