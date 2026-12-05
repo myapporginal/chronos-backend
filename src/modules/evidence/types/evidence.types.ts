@@ -16,6 +16,7 @@ export enum EvidenceTargetType {
   INVESTIGATION_ACTION = 'investigation_action',
   COPASST_PERIOD = 'copasst_period',
   COPASST_COMMITMENT = 'copasst_commitment',
+  COEXISTENCE_PERIOD = 'coexistence_period',
 }
 
 export interface EvidenceFile {

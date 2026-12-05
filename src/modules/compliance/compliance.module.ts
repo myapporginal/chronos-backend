@@ -86,6 +86,17 @@ import {
 } from './copasst/copasst.controller';
 import { CopasstService } from './copasst/copasst.service';
 import { CopasstVotingTokenService } from './copasst/copasst-voting-token.service';
+import { CoexistencePeriod } from './workplace-coexistence/entities/coexistence-period.entity';
+import { CoexistenceElector } from './workplace-coexistence/entities/coexistence-elector.entity';
+import { CoexistenceCandidate } from './workplace-coexistence/entities/coexistence-candidate.entity';
+import { CoexistenceBallot } from './workplace-coexistence/entities/coexistence-ballot.entity';
+import { CoexistenceMember } from './workplace-coexistence/entities/coexistence-member.entity';
+import {
+  CoexistenceController,
+  PublicCoexistenceElectionController,
+} from './workplace-coexistence/coexistence.controller';
+import { CoexistenceService } from './workplace-coexistence/coexistence.service';
+import { CoexistenceVotingTokenService } from './workplace-coexistence/coexistence-voting-token.service';
 
 @Module({
   imports: [
@@ -133,6 +144,11 @@ import { CopasstVotingTokenService } from './copasst/copasst-voting-token.servic
       CopasstCommitment,
       CopasstTraining,
       CopasstReport,
+      CoexistencePeriod,
+      CoexistenceElector,
+      CoexistenceCandidate,
+      CoexistenceBallot,
+      CoexistenceMember,
     ]),
     CompaniesModule,
     ComplianceCyclesModule,
@@ -152,6 +168,8 @@ import { CopasstVotingTokenService } from './copasst/copasst-voting-token.servic
     PublicInvestigationAcceptanceController,
     CopasstController,
     PublicCopasstElectionController,
+    CoexistenceController,
+    PublicCoexistenceElectionController,
   ],
   providers: [
     ResponsibleSstService,
@@ -175,6 +193,8 @@ import { CopasstVotingTokenService } from './copasst/copasst-voting-token.servic
     WorkEventInvestigationActionTrackingService,
     CopasstService,
     CopasstVotingTokenService,
+    CoexistenceService,
+    CoexistenceVotingTokenService,
   ],
 })
 export class ComplianceModule {}

@@ -147,6 +147,17 @@ export class DefaultsPermissions1776550801422 implements Seeder {
         description:
           'Registrar eventos, radicaciones, soportes y horarios operativos',
       },
+      {
+        id: '78f2ab5e-0d76-4cc4-b107-5e6d7ee90a01',
+        name: 'view:confidential-committees:own-company',
+        description: 'Ver información confidencial de comités de la empresa',
+      },
+      {
+        id: '78f2ab5e-0d76-4cc4-b107-5e6d7ee90a02',
+        name: 'save:confidential-committees:own-company',
+        description:
+          'Gestionar información confidencial de comités de la empresa',
+      },
     ];
 
     for (const permission of permissions) {

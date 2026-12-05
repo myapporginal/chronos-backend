@@ -92,6 +92,15 @@ export class EvidenceController {
   ) {
     const companyId = this.requireTenant(request);
     this.requireStandard(standardCode);
+    if (standardCode === 'ART9-05') {
+      throw new ValidationException([
+        {
+          field: 'standard_code',
+          message:
+            'Los soportes del Comité de Convivencia se cargan únicamente desde su módulo confidencial.',
+        },
+      ]);
+    }
     const result = await this.evidenceService.createStandardEvidence({
       companyId,
       actorId: request.user.sub,

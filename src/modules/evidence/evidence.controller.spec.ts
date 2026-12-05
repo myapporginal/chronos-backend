@@ -61,6 +61,28 @@ describe('EvidenceController', () => {
     );
   });
 
+  it('prevents direct uploads from bypassing the confidential committee module', async () => {
+    const evidenceService = { createStandardEvidence: jest.fn() };
+    const controller = new EvidenceController(
+      evidenceService as unknown as EvidenceService,
+    );
+
+    await expect(
+      controller.createStandard(
+        'ART9-05',
+        { year: 2026, classification: 'formation_record' },
+        {
+          originalname: 'acta.pdf',
+          mimetype: 'application/pdf',
+          size: 4,
+          buffer: Buffer.from('test'),
+        },
+        requestWithScopes(),
+      ),
+    ).rejects.toThrow('Los datos enviados contienen errores.');
+    expect(evidenceService.createStandardEvidence).not.toHaveBeenCalled();
+  });
+
   function requestWithScopes(): RequestWithUser {
     return {
       tenantId: companyId,
