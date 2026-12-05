@@ -3,23 +3,38 @@ import { ValidationException } from '@common/exceptions/validation.exception';
 import { Employee } from '@modules/organization-structure/employees/employee.entity';
 import { WorkerType } from '@modules/organization-structure/employees/employee-affiliation';
 import { WorkCenter } from '@modules/organization-structure/work-centers/work-center.entity';
+import { InvestigationTeamParticipant } from '@modules/compliance/incidents/entities/investigation-team-participant.entity';
+import { InvestigationParticipantRole } from '@modules/compliance/incidents/types/work-event.types';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Injectable } from '@nestjs/common';
 import { DataSource, In, Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import {
+  CreateCopasstCommitmentDto,
+  CreateCopasstMeetingDto,
   CreateCopasstPeriodDto,
+  CreateCopasstReportDto,
+  CreateCopasstTrainingDto,
+  FollowUpCopasstCommitmentDto,
   FormCopasstDto,
+  GenerateCopasstCalendarDto,
   OpenCopasstCallDto,
+  RecordCopasstAttendanceDto,
   RecordExternalCopasstResultsDto,
+  SaveCopasstMinuteDto,
   SaveCopasstCandidatesDto,
 } from './copasst.dto';
 import {
+  CopasstCommitmentStatus,
   CopasstElectionMode,
+  CopasstMeetingStatus,
+  CopasstMeetingType,
   CopasstPeriodStatus,
   CopasstRepresentation,
   CopasstScopeType,
   CopasstSeatType,
+  evaluateCopasstQuorum,
+  generateMonthlyMeetingDates,
   getCopasstSeatRequirement,
   getNextCopasstStage,
 } from './copasst.types';
@@ -27,7 +42,12 @@ import { CopasstBallot } from './entities/copasst-ballot.entity';
 import { CopasstCandidate } from './entities/copasst-candidate.entity';
 import { CopasstElector } from './entities/copasst-elector.entity';
 import { CopasstMember } from './entities/copasst-member.entity';
+import { CopasstCommitment } from './entities/copasst-commitment.entity';
+import { CopasstMeetingMinute } from './entities/copasst-meeting-minute.entity';
+import { CopasstMeeting } from './entities/copasst-meeting.entity';
 import { CopasstPeriod } from './entities/copasst-period.entity';
+import { CopasstReport } from './entities/copasst-report.entity';
+import { CopasstTraining } from './entities/copasst-training.entity';
 import { CopasstVotingTokenService } from './copasst-voting-token.service';
 
 @Injectable()
@@ -50,14 +70,19 @@ export class CopasstService {
         electors: true,
         candidates: { ballots: true },
         members: true,
+        meetings: { minutes: true, commitments: true },
+        trainings: true,
+        reports: true,
       },
       order: { createdAt: 'DESC' },
     });
     const currentHeadcount = await this.countActiveEmployees(companyId, []);
+    const investigationParticipations =
+      await this.findInvestigationParticipations(companyId);
     return {
       current_headcount: currentHeadcount,
       periods: periods.map((period) =>
-        this.periodView(period, currentHeadcount),
+        this.periodView(period, currentHeadcount, investigationParticipations),
       ),
     };
   }
@@ -430,8 +455,384 @@ export class CopasstService {
     });
   }
 
+  async generateMeetingCalendar(
+    companyId: string,
+    actorId: string,
+    periodId: string,
+    dto: GenerateCopasstCalendarDto,
+  ) {
+    return this.dataSource.transaction(async (manager) => {
+      const period = await manager.getRepository(CopasstPeriod).findOne({
+        where: { id: periodId, companyId },
+        relations: { meetings: true },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!period) throw new NotFoundException();
+      this.assertStatus(period, CopasstPeriodStatus.FORMED);
+      if (dto.firstMeetingAt.slice(0, 10) < period.termStartsOn) {
+        throw this.validation(
+          'first_meeting_at',
+          'La primera reunión debe estar dentro del período COPASST.',
+        );
+      }
+      let dates: string[];
+      try {
+        dates = generateMonthlyMeetingDates(
+          dto.firstMeetingAt,
+          period.termEndsOn,
+        );
+      } catch (error) {
+        throw this.validation('first_meeting_at', (error as Error).message);
+      }
+      const existing = new Set(
+        period.meetings
+          .filter((meeting) => meeting.type === CopasstMeetingType.ORDINARY)
+          .map((meeting) => meeting.scheduledAt.toISOString()),
+      );
+      const meetings = manager.getRepository(CopasstMeeting);
+      const missing = dates.filter((date) => !existing.has(date));
+      if (missing.length > 0) {
+        await meetings.save(
+          missing.map((scheduledAt) =>
+            meetings.create({
+              id: randomUUID(),
+              periodId,
+              type: CopasstMeetingType.ORDINARY,
+              scheduledAt: new Date(scheduledAt),
+              location: dto.location.trim(),
+              reason: null,
+              status: CopasstMeetingStatus.SCHEDULED,
+              attendees: [],
+              quorumRule: null,
+              quorumCheckedAt: null,
+              heldAt: null,
+              createdBy: actorId,
+            }),
+          ),
+        );
+      }
+      return this.findViewWithManager(manager, companyId, periodId);
+    });
+  }
+
+  async createMeeting(
+    companyId: string,
+    actorId: string,
+    periodId: string,
+    dto: CreateCopasstMeetingDto,
+  ) {
+    const period = await this.findPeriod(companyId, periodId);
+    this.assertStatus(period, CopasstPeriodStatus.FORMED);
+    const scheduledOn = dto.scheduledAt.slice(0, 10);
+    if (scheduledOn < period.termStartsOn || scheduledOn > period.termEndsOn) {
+      throw this.validation(
+        'scheduled_at',
+        'La reunión debe estar dentro del período COPASST.',
+      );
+    }
+    if (dto.type === CopasstMeetingType.EXTRAORDINARY && !dto.reason?.trim()) {
+      throw this.validation(
+        'reason',
+        'Describe el motivo de la reunión extraordinaria.',
+      );
+    }
+    const meetings = this.dataSource.getRepository(CopasstMeeting);
+    await meetings.save(
+      meetings.create({
+        id: randomUUID(),
+        periodId,
+        type: dto.type,
+        scheduledAt: new Date(dto.scheduledAt),
+        location: dto.location.trim(),
+        reason: dto.reason?.trim() || null,
+        status: CopasstMeetingStatus.SCHEDULED,
+        attendees: [],
+        quorumRule: null,
+        quorumCheckedAt: null,
+        heldAt: null,
+        createdBy: actorId,
+      }),
+    );
+    return this.findView(companyId, periodId);
+  }
+
+  async recordMeetingAttendance(
+    companyId: string,
+    meetingId: string,
+    dto: RecordCopasstAttendanceDto,
+  ) {
+    return this.dataSource.transaction(async (manager) => {
+      const meetings = manager.getRepository(CopasstMeeting);
+      const meeting = await meetings.findOne({
+        where: { id: meetingId, period: { companyId } },
+        relations: { period: { members: true } },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!meeting) throw new NotFoundException();
+      if (meeting.status !== CopasstMeetingStatus.SCHEDULED) {
+        throw this.validation(
+          'status',
+          'Solo una reunión programada admite cambios de asistencia.',
+        );
+      }
+      const checkedAt = new Date(dto.checkedAt);
+      const minutesSinceScheduled = Math.floor(
+        (checkedAt.getTime() - meeting.scheduledAt.getTime()) / 60000,
+      );
+      if (minutesSinceScheduled < 0) {
+        throw this.validation(
+          'checked_at',
+          'La verificación no puede ser anterior a la reunión.',
+        );
+      }
+      if (checkedAt > new Date()) {
+        throw this.validation(
+          'checked_at',
+          'La verificación de asistencia no puede quedar en el futuro.',
+        );
+      }
+      this.validateMeetingAttendees(meeting.period.members, dto.attendees);
+      const principalSeats = meeting.period.members.filter(
+        (member) => member.seatType === CopasstSeatType.PRINCIPAL,
+      ).length;
+      const quorum = evaluateCopasstQuorum(
+        principalSeats,
+        dto.attendees.length,
+        minutesSinceScheduled,
+      );
+      meeting.attendees = dto.attendees.map((attendee) => ({
+        memberId: attendee.memberId,
+        replacesMemberId: attendee.replacesMemberId ?? null,
+      }));
+      meeting.quorumCheckedAt = checkedAt;
+      meeting.quorumRule = quorum.valid ? quorum.rule : null;
+      await meetings.save(meeting);
+      return this.findViewWithManager(manager, companyId, meeting.periodId);
+    });
+  }
+
+  async saveMeetingMinute(
+    companyId: string,
+    actorId: string,
+    meetingId: string,
+    dto: SaveCopasstMinuteDto,
+  ) {
+    return this.dataSource.transaction(async (manager) => {
+      const meetings = manager.getRepository(CopasstMeeting);
+      const meeting = await meetings.findOne({
+        where: { id: meetingId, period: { companyId } },
+        relations: { minutes: true },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!meeting) throw new NotFoundException();
+      if (!meeting.quorumRule || !meeting.quorumCheckedAt) {
+        throw this.validation(
+          'quorum',
+          'Registra una verificación válida de cuórum antes del acta.',
+        );
+      }
+      const minutes = manager.getRepository(CopasstMeetingMinute);
+      await minutes.save(
+        minutes.create({
+          id: randomUUID(),
+          meetingId,
+          version:
+            Math.max(0, ...meeting.minutes.map((minute) => minute.version)) + 1,
+          agenda: dto.agenda.trim(),
+          discussion: dto.discussion.trim(),
+          decisions: dto.decisions.trim(),
+          createdBy: actorId,
+        }),
+      );
+      meeting.status = CopasstMeetingStatus.HELD;
+      meeting.heldAt = meeting.quorumCheckedAt;
+      await meetings.save(meeting);
+      return this.findViewWithManager(manager, companyId, meeting.periodId);
+    });
+  }
+
+  async createCommitment(
+    companyId: string,
+    actorId: string,
+    meetingId: string,
+    dto: CreateCopasstCommitmentDto,
+  ) {
+    const meeting = await this.findMeeting(companyId, meetingId);
+    if (meeting.status !== CopasstMeetingStatus.HELD) {
+      throw this.validation(
+        'meeting_id',
+        'Guarda el acta de la reunión antes de registrar compromisos.',
+      );
+    }
+    if (dto.dueOn < meeting.scheduledAt.toISOString().slice(0, 10)) {
+      throw this.validation(
+        'due_on',
+        'La fecha límite no puede ser anterior a la reunión.',
+      );
+    }
+    const commitments = this.dataSource.getRepository(CopasstCommitment);
+    await commitments.save(
+      commitments.create({
+        id: randomUUID(),
+        meetingId,
+        description: dto.description.trim(),
+        responsibleName: dto.responsibleName.trim(),
+        dueOn: dto.dueOn,
+        status: CopasstCommitmentStatus.OPEN,
+        lastFollowedOn: null,
+        followUps: [],
+        createdBy: actorId,
+      }),
+    );
+    return this.findView(companyId, meeting.periodId);
+  }
+
+  async followUpCommitment(
+    companyId: string,
+    actorId: string,
+    commitmentId: string,
+    dto: FollowUpCopasstCommitmentDto,
+  ) {
+    const commitments = this.dataSource.getRepository(CopasstCommitment);
+    const commitment = await commitments.findOne({
+      where: { id: commitmentId, meeting: { period: { companyId } } },
+      relations: { meeting: true },
+    });
+    if (!commitment) throw new NotFoundException();
+    if (
+      commitment.lastFollowedOn &&
+      dto.followedOn < commitment.lastFollowedOn
+    ) {
+      throw this.validation(
+        'followed_on',
+        'El seguimiento no puede ser anterior al último registro.',
+      );
+    }
+    if (dto.followedOn > new Date().toISOString().slice(0, 10)) {
+      throw this.validation(
+        'followed_on',
+        'El seguimiento no puede quedar en el futuro.',
+      );
+    }
+    commitment.status = dto.status;
+    commitment.lastFollowedOn = dto.followedOn;
+    commitment.followUps = [
+      ...commitment.followUps,
+      {
+        followedOn: dto.followedOn,
+        status: dto.status,
+        note: dto.note.trim(),
+        createdBy: actorId,
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    await commitments.save(commitment);
+    return this.findView(companyId, commitment.meeting.periodId);
+  }
+
+  async createTraining(
+    companyId: string,
+    actorId: string,
+    periodId: string,
+    dto: CreateCopasstTrainingDto,
+  ) {
+    const period = await this.periodRepository.findOne({
+      where: { id: periodId, companyId },
+      relations: { members: true },
+    });
+    if (!period) throw new NotFoundException();
+    this.assertStatus(period, CopasstPeriodStatus.FORMED);
+    const today = new Date().toISOString().slice(0, 10);
+    if (
+      dto.completedOn < period.termStartsOn ||
+      dto.completedOn > period.termEndsOn ||
+      dto.completedOn > today
+    ) {
+      throw this.validation(
+        'completed_on',
+        'La capacitación debe pertenecer al período y no puede quedar en el futuro.',
+      );
+    }
+    const memberIds = new Set(period.members.map((member) => member.id));
+    if (dto.attendeeMemberIds.some((id) => !memberIds.has(id))) {
+      throw this.validation(
+        'attendee_member_ids',
+        'La asistencia solo admite integrantes del período.',
+      );
+    }
+    const trainings = this.dataSource.getRepository(CopasstTraining);
+    await trainings.save(
+      trainings.create({
+        id: randomUUID(),
+        periodId,
+        topic: dto.topic.trim(),
+        provider: dto.provider.trim(),
+        completedOn: dto.completedOn,
+        durationMinutes: dto.durationMinutes,
+        attendeeMemberIds: dto.attendeeMemberIds,
+        notes: dto.notes?.trim() || null,
+        createdBy: actorId,
+      }),
+    );
+    return this.findView(companyId, periodId);
+  }
+
+  async createReport(
+    companyId: string,
+    actorId: string,
+    periodId: string,
+    dto: CreateCopasstReportDto,
+  ) {
+    const period = await this.findPeriod(companyId, periodId);
+    this.assertStatus(period, CopasstPeriodStatus.FORMED);
+    if (dto.periodFrom > dto.periodTo) {
+      throw this.validation(
+        'period_to',
+        'La fecha final debe ser igual o posterior a la inicial.',
+      );
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    if (
+      dto.periodFrom < period.termStartsOn ||
+      dto.periodTo > period.termEndsOn ||
+      dto.issuedOn < dto.periodTo ||
+      dto.issuedOn > today
+    ) {
+      throw this.validation(
+        'period_from',
+        'El informe debe cubrir fechas del período y no puede emitirse en el futuro.',
+      );
+    }
+    const reports = this.dataSource.getRepository(CopasstReport);
+    await reports.save(
+      reports.create({
+        id: randomUUID(),
+        periodId,
+        title: dto.title.trim(),
+        periodFrom: dto.periodFrom,
+        periodTo: dto.periodTo,
+        issuedOn: dto.issuedOn,
+        summary: dto.summary.trim(),
+        recommendations: dto.recommendations.trim(),
+        createdBy: actorId,
+      }),
+    );
+    return this.findView(companyId, periodId);
+  }
+
   async assertPeriod(companyId: string, periodId: string) {
     return this.findPeriod(companyId, periodId);
+  }
+
+  async assertCommitment(companyId: string, commitmentId: string) {
+    const commitment = await this.dataSource
+      .getRepository(CopasstCommitment)
+      .findOne({
+        where: { id: commitmentId, meeting: { period: { companyId } } },
+        relations: { meeting: { period: true } },
+      });
+    if (!commitment) throw new NotFoundException();
+    return commitment;
   }
 
   private async findPeriod(companyId: string, periodId: string) {
@@ -461,6 +862,9 @@ export class CopasstService {
         electors: true,
         candidates: { ballots: true },
         members: true,
+        meetings: { minutes: true, commitments: true },
+        trainings: true,
+        reports: true,
       },
     });
     if (!period) throw new NotFoundException();
@@ -469,10 +873,20 @@ export class CopasstService {
       period.scopeWorkCenterIds,
       manager.getRepository(Employee),
     );
-    return this.periodView(period, currentHeadcount);
+    const investigationParticipations =
+      await this.findInvestigationParticipations(companyId, manager);
+    return this.periodView(
+      period,
+      currentHeadcount,
+      investigationParticipations,
+    );
   }
 
-  private periodView(period: CopasstPeriod, currentHeadcount: number) {
+  private periodView(
+    period: CopasstPeriod,
+    currentHeadcount: number,
+    investigationParticipations: InvestigationTeamParticipant[],
+  ) {
     const voted =
       period.electors?.filter((elector) => elector.votedAt).length ?? 0;
     return {
@@ -527,6 +941,78 @@ export class CopasstService {
         seat_type: member.seatType,
         seat_order: member.seatOrder,
       })),
+      meetings: (period.meetings ?? [])
+        .sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime())
+        .map((meeting) => ({
+          id: meeting.id,
+          type: meeting.type,
+          scheduled_at: meeting.scheduledAt,
+          location: meeting.location,
+          reason: meeting.reason,
+          status: meeting.status,
+          attendees: meeting.attendees.map((attendee) => ({
+            member_id: attendee.memberId,
+            replaces_member_id: attendee.replacesMemberId,
+          })),
+          quorum_rule: meeting.quorumRule,
+          quorum_checked_at: meeting.quorumCheckedAt,
+          held_at: meeting.heldAt,
+          minutes: (meeting.minutes ?? [])
+            .sort((a, b) => b.version - a.version)
+            .map((minute) => ({
+              id: minute.id,
+              version: minute.version,
+              agenda: minute.agenda,
+              discussion: minute.discussion,
+              decisions: minute.decisions,
+              created_at: minute.createdAt,
+            })),
+          commitments: (meeting.commitments ?? []).map((commitment) => ({
+            id: commitment.id,
+            description: commitment.description,
+            responsible_name: commitment.responsibleName,
+            due_on: commitment.dueOn,
+            status: commitment.status,
+            last_followed_on: commitment.lastFollowedOn,
+            follow_ups: commitment.followUps,
+          })),
+        })),
+      trainings: (period.trainings ?? []).map((training) => ({
+        id: training.id,
+        topic: training.topic,
+        provider: training.provider,
+        completed_on: training.completedOn,
+        duration_minutes: training.durationMinutes,
+        attendee_member_ids: training.attendeeMemberIds,
+        notes: training.notes,
+      })),
+      reports: (period.reports ?? []).map((report) => ({
+        id: report.id,
+        title: report.title,
+        period_from: report.periodFrom,
+        period_to: report.periodTo,
+        issued_on: report.issuedOn,
+        summary: report.summary,
+        recommendations: report.recommendations,
+      })),
+      investigation_participations: investigationParticipations
+        .filter(
+          (participant) =>
+            participant.employeeId &&
+            period.members?.some(
+              (member) => member.employeeId === participant.employeeId,
+            ) &&
+            participant.investigation.event.occurredOn &&
+            participant.investigation.event.occurredOn >= period.termStartsOn &&
+            participant.investigation.event.occurredOn <= period.termEndsOn,
+        )
+        .map((participant) => ({
+          investigation_id: participant.investigationId,
+          event_id: participant.investigation.eventId,
+          employee_id: participant.employeeId,
+          full_name: participant.fullName,
+          event_date: participant.investigation.event.occurredOn,
+        })),
     };
   }
 
@@ -655,6 +1141,84 @@ export class CopasstService {
         },
       },
     });
+  }
+
+  private async findMeeting(companyId: string, meetingId: string) {
+    const meeting = await this.dataSource
+      .getRepository(CopasstMeeting)
+      .findOne({
+        where: { id: meetingId, period: { companyId } },
+      });
+    if (!meeting) throw new NotFoundException();
+    return meeting;
+  }
+
+  private async findInvestigationParticipations(
+    companyId: string,
+    manager = this.dataSource.manager,
+  ) {
+    const participants = await manager
+      .getRepository(InvestigationTeamParticipant)
+      .find({
+        where: {
+          role: InvestigationParticipantRole.COPASST_OR_VIGIA,
+          investigation: { companyId },
+        },
+        relations: { investigation: { event: true } },
+      });
+    return participants.filter(
+      (participant) =>
+        participant.teamVersion === participant.investigation.teamVersion,
+    );
+  }
+
+  private validateMeetingAttendees(
+    members: CopasstMember[],
+    attendees: RecordCopasstAttendanceDto['attendees'],
+  ) {
+    const membersById = new Map(members.map((member) => [member.id, member]));
+    const attendeeIds = new Set(attendees.map((attendee) => attendee.memberId));
+    if (attendeeIds.size !== attendees.length) {
+      throw this.validation(
+        'attendees',
+        'Cada integrante puede registrarse una sola vez.',
+      );
+    }
+    const replacedIds = new Set<string>();
+    for (const attendee of attendees) {
+      const member = membersById.get(attendee.memberId);
+      if (!member) {
+        throw this.validation(
+          'attendees',
+          'La asistencia contiene una persona ajena al período.',
+        );
+      }
+      if (member.seatType === CopasstSeatType.PRINCIPAL) {
+        if (attendee.replacesMemberId) {
+          throw this.validation(
+            'attendees',
+            'Un principal no debe registrar reemplazo.',
+          );
+        }
+        continue;
+      }
+      const replaced = attendee.replacesMemberId
+        ? membersById.get(attendee.replacesMemberId)
+        : undefined;
+      if (
+        !replaced ||
+        replaced.seatType !== CopasstSeatType.PRINCIPAL ||
+        replaced.representation !== member.representation ||
+        attendeeIds.has(replaced.id) ||
+        replacedIds.has(replaced.id)
+      ) {
+        throw this.validation(
+          'attendees',
+          'Cada suplente debe reemplazar a un principal ausente de la misma representación.',
+        );
+      }
+      replacedIds.add(replaced.id);
+    }
   }
 
   private termEnd(startsOn: string): string {

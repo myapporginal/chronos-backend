@@ -75,6 +75,11 @@ import { CopasstElector } from './copasst/entities/copasst-elector.entity';
 import { CopasstCandidate } from './copasst/entities/copasst-candidate.entity';
 import { CopasstBallot } from './copasst/entities/copasst-ballot.entity';
 import { CopasstMember } from './copasst/entities/copasst-member.entity';
+import { CopasstCommitment } from './copasst/entities/copasst-commitment.entity';
+import { CopasstMeetingMinute } from './copasst/entities/copasst-meeting-minute.entity';
+import { CopasstMeeting } from './copasst/entities/copasst-meeting.entity';
+import { CopasstReport } from './copasst/entities/copasst-report.entity';
+import { CopasstTraining } from './copasst/entities/copasst-training.entity';
 import {
   CopasstController,
   PublicCopasstElectionController,
@@ -123,6 +128,11 @@ import { CopasstVotingTokenService } from './copasst/copasst-voting-token.servic
       CopasstCandidate,
       CopasstBallot,
       CopasstMember,
+      CopasstMeeting,
+      CopasstMeetingMinute,
+      CopasstCommitment,
+      CopasstTraining,
+      CopasstReport,
     ]),
     CompaniesModule,
     ComplianceCyclesModule,

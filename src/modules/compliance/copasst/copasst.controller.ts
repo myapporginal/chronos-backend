@@ -38,10 +38,18 @@ import type { Response } from 'express';
 import {
   CastCopasstBallotDto,
   CopasstEvidenceContext,
+  CreateCopasstCommitmentDto,
+  CreateCopasstMeetingDto,
   CreateCopasstPeriodDto,
+  CreateCopasstReportDto,
+  CreateCopasstTrainingDto,
+  FollowUpCopasstCommitmentDto,
   FormCopasstDto,
+  GenerateCopasstCalendarDto,
   OpenCopasstCallDto,
+  RecordCopasstAttendanceDto,
   RecordExternalCopasstResultsDto,
+  SaveCopasstMinuteDto,
   SaveCopasstCandidatesDto,
 } from './copasst.dto';
 import { CopasstService } from './copasst.service';
@@ -161,6 +169,242 @@ export class CopasstController {
       detail: 'COPASST conformado correctamente.',
       data: await this.service.form(companyId, id, dto),
     };
+  }
+
+  @Post('periods/:id/meeting-calendar')
+  @RequirePermissions('save:compliance:own-company')
+  async generateCalendar(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: GenerateCopasstCalendarDto,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    return {
+      detail: 'Calendario mensual del COPASST generado correctamente.',
+      data: await this.service.generateMeetingCalendar(
+        companyId,
+        request.user.sub,
+        id,
+        dto,
+      ),
+    };
+  }
+
+  @Post('periods/:id/meetings')
+  @RequirePermissions('save:compliance:own-company')
+  async createMeeting(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: CreateCopasstMeetingDto,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    return {
+      detail: 'Reunión COPASST programada correctamente.',
+      data: await this.service.createMeeting(
+        companyId,
+        request.user.sub,
+        id,
+        dto,
+      ),
+    };
+  }
+
+  @Put('meetings/:id/attendance')
+  @RequirePermissions('save:compliance:own-company')
+  async recordAttendance(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: RecordCopasstAttendanceDto,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    return {
+      detail: 'Asistencia y cuórum registrados correctamente.',
+      data: await this.service.recordMeetingAttendance(companyId, id, dto),
+    };
+  }
+
+  @Post('meetings/:id/minutes')
+  @RequirePermissions('save:compliance:own-company')
+  async saveMinute(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: SaveCopasstMinuteDto,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    return {
+      detail: 'Nueva versión del acta guardada correctamente.',
+      data: await this.service.saveMeetingMinute(
+        companyId,
+        request.user.sub,
+        id,
+        dto,
+      ),
+    };
+  }
+
+  @Post('meetings/:id/commitments')
+  @RequirePermissions('save:compliance:own-company')
+  async createCommitment(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: CreateCopasstCommitmentDto,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    return {
+      detail: 'Compromiso COPASST creado correctamente.',
+      data: await this.service.createCommitment(
+        companyId,
+        request.user.sub,
+        id,
+        dto,
+      ),
+    };
+  }
+
+  @Post('commitments/:id/follow-ups')
+  @RequirePermissions('save:compliance:own-company')
+  async followUpCommitment(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: FollowUpCopasstCommitmentDto,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    return {
+      detail: 'Seguimiento del compromiso registrado correctamente.',
+      data: await this.service.followUpCommitment(
+        companyId,
+        request.user.sub,
+        id,
+        dto,
+      ),
+    };
+  }
+
+  @Post('periods/:id/trainings')
+  @RequirePermissions('save:compliance:own-company')
+  async createTraining(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: CreateCopasstTrainingDto,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    return {
+      detail: 'Capacitación del COPASST registrada correctamente.',
+      data: await this.service.createTraining(
+        companyId,
+        request.user.sub,
+        id,
+        dto,
+      ),
+    };
+  }
+
+  @Post('periods/:id/reports')
+  @RequirePermissions('save:compliance:own-company')
+  async createReport(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: CreateCopasstReportDto,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    return {
+      detail: 'Informe del COPASST registrado correctamente.',
+      data: await this.service.createReport(
+        companyId,
+        request.user.sub,
+        id,
+        dto,
+      ),
+    };
+  }
+
+  @Post('commitments/:id/evidence')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('save:compliance:own-company')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  async uploadCommitmentEvidence(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @UploadedFile() file: EvidenceFile | undefined,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    const commitment = await this.service.assertCommitment(companyId, id);
+    if (!file)
+      throw new ValidationException([
+        { field: 'file', message: 'Selecciona un archivo para cargar.' },
+      ]);
+    return {
+      detail: 'Soporte del compromiso cargado correctamente.',
+      data: await this.evidenceService.saveDomainEvidence({
+        companyId,
+        actorId: request.user.sub,
+        validityYear: Number(
+          commitment.meeting.period.termStartsOn.slice(0, 4),
+        ),
+        classification: 'copasst_commitment_follow_up',
+        sensitivity: EvidenceSensitivity.INTERNAL,
+        target: {
+          type: EvidenceTargetType.COPASST_COMMITMENT,
+          id,
+          contextKey: 'follow_up',
+        },
+        standardCodes: ['ART9-04'],
+        file,
+      }),
+    };
+  }
+
+  @Get('commitments/:id/evidence')
+  @RequirePermissions('view:compliance:own-company')
+  async commitmentEvidence(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    await this.service.assertCommitment(companyId, id);
+    return {
+      detail: 'Soportes del compromiso consultados correctamente.',
+      data: await this.evidenceService.listDomainEvidence(
+        companyId,
+        EvidenceTargetType.COPASST_COMMITMENT,
+        [id],
+      ),
+    };
+  }
+
+  @Get('commitment-evidence/:id/download')
+  @RequirePermissions('view:compliance:own-company')
+  @ApiProduces('application/pdf', 'image/jpeg', 'image/png')
+  async downloadCommitmentEvidence(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Request() request: RequestWithUser,
+    @Res() response: Response,
+  ): Promise<void> {
+    const companyId = this.requireTenant(request);
+    const { evidence, content } =
+      await this.evidenceService.downloadDomainVersion(
+        companyId,
+        request.user.sub,
+        id,
+        EvidenceTargetType.COPASST_COMMITMENT,
+      );
+    response.setHeader('Content-Type', evidence.mimeType);
+    response.setHeader('Content-Length', content.length.toString());
+    response.setHeader(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(evidence.originalName)}`,
+    );
+    response.send(content);
   }
 
   @Post('periods/:id/evidence/:context')

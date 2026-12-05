@@ -9,6 +9,9 @@ import {
 import { CopasstCandidate } from './copasst-candidate.entity';
 import { CopasstElector } from './copasst-elector.entity';
 import { CopasstMember } from './copasst-member.entity';
+import { CopasstMeeting } from './copasst-meeting.entity';
+import { CopasstReport } from './copasst-report.entity';
+import { CopasstTraining } from './copasst-training.entity';
 
 @Entity('copasst_periods')
 export class CopasstPeriod extends BaseEntity {
@@ -88,4 +91,13 @@ export class CopasstPeriod extends BaseEntity {
 
   @OneToMany(() => CopasstMember, (member) => member.period)
   members!: CopasstMember[];
+
+  @OneToMany(() => CopasstMeeting, (meeting) => meeting.period)
+  meetings!: CopasstMeeting[];
+
+  @OneToMany(() => CopasstTraining, (training) => training.period)
+  trainings!: CopasstTraining[];
+
+  @OneToMany(() => CopasstReport, (report) => report.period)
+  reports!: CopasstReport[];
 }
