@@ -8,18 +8,33 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { DataSource, Repository } from 'typeorm';
 import {
+  ConfigureCoexistenceLeadershipDto,
+  CreateCoexistenceAggregateReportDto,
+  CreateCoexistenceCommitmentDto,
+  CreateCoexistenceMeetingDto,
   CreateCoexistencePeriodDto,
+  CreateCoexistenceTrainingDto,
+  FollowUpCoexistenceCommitmentDto,
   FormCoexistenceCommitteeDto,
+  GenerateCoexistenceCalendarDto,
   OpenCoexistenceCallDto,
   RecordExternalCoexistenceResultsDto,
+  RecordCoexistenceAttendanceDto,
+  SaveCoexistenceMinuteDto,
   SaveCoexistenceCandidatesDto,
 } from './coexistence.dto';
 import {
+  CoexistenceCommitmentStatus,
   CoexistenceElectionMode,
+  CoexistenceMeetingStatus,
+  CoexistenceMeetingType,
   CoexistencePeriodStatus,
   CoexistenceRepresentation,
   CoexistenceScopeType,
   CoexistenceSeatType,
+  CoexistenceReportCadence,
+  evaluateCoexistenceQuorum,
+  generateCoexistenceMeetingDates,
   getCoexistenceSeatRequirement,
   getNextCoexistenceStage,
 } from './coexistence.types';
@@ -28,7 +43,12 @@ import { CoexistenceBallot } from './entities/coexistence-ballot.entity';
 import { CoexistenceCandidate } from './entities/coexistence-candidate.entity';
 import { CoexistenceElector } from './entities/coexistence-elector.entity';
 import { CoexistenceMember } from './entities/coexistence-member.entity';
+import { CoexistenceAggregateReport } from './entities/coexistence-aggregate-report.entity';
+import { CoexistenceCommitment } from './entities/coexistence-commitment.entity';
+import { CoexistenceMeetingMinute } from './entities/coexistence-meeting-minute.entity';
+import { CoexistenceMeeting } from './entities/coexistence-meeting.entity';
 import { CoexistencePeriod } from './entities/coexistence-period.entity';
+import { CoexistenceTraining } from './entities/coexistence-training.entity';
 
 @Injectable()
 export class CoexistenceService {
@@ -51,6 +71,9 @@ export class CoexistenceService {
           electors: true,
           candidates: { ballots: true },
           members: true,
+          meetings: { minutes: true, commitments: true },
+          trainings: true,
+          reports: true,
         },
         order: { createdAt: 'DESC' },
       }),
@@ -78,6 +101,13 @@ export class CoexistenceService {
               period.workCenterId === center.id,
           ),
         })),
+      },
+      procedure_notice: {
+        maximum_calendar_days: 65,
+        persists_individual_cases: false,
+        sexual_harassment_uses_separate_route: true,
+        source: 'Resolución 3461 de 2025, artículo 6',
+        effective_from: '2025-09-01',
       },
       periods: await Promise.all(
         periods.map(async (period) =>
@@ -121,6 +151,9 @@ export class CoexistenceService {
       votingClosesAt: null,
       scrutinyRecordedAt: null,
       formedAt: null,
+      presidentMemberId: null,
+      secretaryMemberId: null,
+      regulationAdoptedOn: null,
       createdBy: actorId,
     });
     await this.periodRepository.save(period);
@@ -503,6 +536,421 @@ export class CoexistenceService {
     });
   }
 
+  async configureLeadership(
+    companyId: string,
+    periodId: string,
+    dto: ConfigureCoexistenceLeadershipDto,
+  ) {
+    const period = await this.periodRepository.findOne({
+      where: { id: periodId, companyId },
+      relations: { members: true },
+    });
+    if (!period) throw new NotFoundException();
+    this.assertStatus(period, CoexistencePeriodStatus.FORMED);
+    if (dto.presidentMemberId === dto.secretaryMemberId) {
+      throw this.validation(
+        'secretary_member_id',
+        'Presidencia y secretaría deben quedar en integrantes diferentes.',
+      );
+    }
+    const memberIds = new Set(period.members.map((member) => member.id));
+    if (
+      !memberIds.has(dto.presidentMemberId) ||
+      !memberIds.has(dto.secretaryMemberId)
+    ) {
+      throw this.validation(
+        'president_member_id',
+        'Presidencia y secretaría deben pertenecer al comité vigente.',
+      );
+    }
+    if (
+      dto.regulationAdoptedOn < period.termStartsOn ||
+      dto.regulationAdoptedOn > period.termEndsOn ||
+      dto.regulationAdoptedOn > new Date().toISOString().slice(0, 10)
+    ) {
+      throw this.validation(
+        'regulation_adopted_on',
+        'La adopción del reglamento debe pertenecer al período y no puede quedar en el futuro.',
+      );
+    }
+    period.presidentMemberId = dto.presidentMemberId;
+    period.secretaryMemberId = dto.secretaryMemberId;
+    period.regulationAdoptedOn = dto.regulationAdoptedOn;
+    await this.periodRepository.save(period);
+    return this.findView(companyId, periodId);
+  }
+
+  async generateMeetingCalendar(
+    companyId: string,
+    actorId: string,
+    periodId: string,
+    dto: GenerateCoexistenceCalendarDto,
+  ) {
+    return this.dataSource.transaction(async (manager) => {
+      const period = await manager.getRepository(CoexistencePeriod).findOne({
+        where: { id: periodId, companyId },
+        relations: { meetings: true },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!period) throw new NotFoundException();
+      this.assertStatus(period, CoexistencePeriodStatus.FORMED);
+      const firstOn = dto.firstMeetingAt.slice(0, 10);
+      if (firstOn < period.termStartsOn) {
+        throw this.validation(
+          'first_meeting_at',
+          'La primera reunión debe estar dentro del período del comité.',
+        );
+      }
+      let dates: string[];
+      try {
+        dates = generateCoexistenceMeetingDates(firstOn, period.termEndsOn);
+      } catch (error) {
+        throw this.validation('first_meeting_at', (error as Error).message);
+      }
+      const time = dto.firstMeetingAt.slice(10) || 'T12:00:00.000Z';
+      const existing = new Set(
+        period.meetings
+          .filter((meeting) => meeting.type === CoexistenceMeetingType.ORDINARY)
+          .map((meeting) => meeting.scheduledAt.toISOString()),
+      );
+      const meetings = manager.getRepository(CoexistenceMeeting);
+      const missing = dates
+        .map((date) => new Date(`${date}${time}`).toISOString())
+        .filter((date) => !existing.has(date));
+      if (missing.length) {
+        await meetings.save(
+          missing.map((scheduledAt) =>
+            meetings.create({
+              id: randomUUID(),
+              periodId,
+              type: CoexistenceMeetingType.ORDINARY,
+              scheduledAt: new Date(scheduledAt),
+              location: dto.location.trim(),
+              confidentialActivation: false,
+              status: CoexistenceMeetingStatus.SCHEDULED,
+              attendees: [],
+              quorumRequired: null,
+              quorumPresent: null,
+              quorumMet: null,
+              quorumCheckedAt: null,
+              heldAt: null,
+              createdBy: actorId,
+            }),
+          ),
+        );
+      }
+      return this.findViewWithManager(manager, companyId, periodId);
+    });
+  }
+
+  async createMeeting(
+    companyId: string,
+    actorId: string,
+    periodId: string,
+    dto: CreateCoexistenceMeetingDto,
+  ) {
+    const period = await this.findPeriod(companyId, periodId);
+    this.assertStatus(period, CoexistencePeriodStatus.FORMED);
+    if (dto.type !== CoexistenceMeetingType.EXTRAORDINARY) {
+      throw this.validation(
+        'type',
+        'Las reuniones ordinarias se crean desde el calendario mensual.',
+      );
+    }
+    const scheduledOn = dto.scheduledAt.slice(0, 10);
+    if (scheduledOn < period.termStartsOn || scheduledOn > period.termEndsOn) {
+      throw this.validation(
+        'scheduled_at',
+        'La reunión debe estar dentro del período del comité.',
+      );
+    }
+    const meetings = this.dataSource.getRepository(CoexistenceMeeting);
+    await meetings.save(
+      meetings.create({
+        id: randomUUID(),
+        periodId,
+        type: dto.type,
+        scheduledAt: new Date(dto.scheduledAt),
+        location: dto.location.trim(),
+        confidentialActivation: true,
+        status: CoexistenceMeetingStatus.SCHEDULED,
+        attendees: [],
+        quorumRequired: null,
+        quorumPresent: null,
+        quorumMet: null,
+        quorumCheckedAt: null,
+        heldAt: null,
+        createdBy: actorId,
+      }),
+    );
+    return this.findView(companyId, periodId);
+  }
+
+  async recordMeetingAttendance(
+    companyId: string,
+    meetingId: string,
+    dto: RecordCoexistenceAttendanceDto,
+  ) {
+    return this.dataSource.transaction(async (manager) => {
+      const meetings = manager.getRepository(CoexistenceMeeting);
+      const meeting = await meetings.findOne({
+        where: { id: meetingId, period: { companyId } },
+        relations: { period: { members: true } },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!meeting) throw new NotFoundException();
+      if (meeting.status !== CoexistenceMeetingStatus.SCHEDULED) {
+        throw this.validation(
+          'status',
+          'Solo una reunión programada admite cambios de asistencia.',
+        );
+      }
+      const checkedAt = new Date(dto.checkedAt);
+      if (checkedAt < meeting.scheduledAt || checkedAt > new Date()) {
+        throw this.validation(
+          'checked_at',
+          'La verificación debe ocurrir desde la hora programada y no puede quedar en el futuro.',
+        );
+      }
+      this.validateMeetingAttendees(meeting.period.members, dto.attendees);
+      const principalSeats = meeting.period.members.filter(
+        (member) => member.seatType === CoexistenceSeatType.PRINCIPAL,
+      ).length;
+      const quorum = evaluateCoexistenceQuorum(
+        principalSeats,
+        dto.attendees.length,
+      );
+      meeting.attendees = dto.attendees.map((attendee) => ({
+        memberId: attendee.memberId,
+        replacesMemberId: attendee.replacesMemberId ?? null,
+      }));
+      meeting.quorumRequired = quorum.required;
+      meeting.quorumPresent = quorum.present;
+      meeting.quorumMet = quorum.met;
+      meeting.quorumCheckedAt = checkedAt;
+      await meetings.save(meeting);
+      return this.findViewWithManager(manager, companyId, meeting.periodId);
+    });
+  }
+
+  async saveMeetingMinute(
+    companyId: string,
+    actorId: string,
+    meetingId: string,
+    dto: SaveCoexistenceMinuteDto,
+  ) {
+    return this.dataSource.transaction(async (manager) => {
+      const meetings = manager.getRepository(CoexistenceMeeting);
+      const meeting = await meetings.findOne({
+        where: { id: meetingId, period: { companyId } },
+        relations: { minutes: true },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!meeting) throw new NotFoundException();
+      if (!meeting.quorumMet || !meeting.quorumCheckedAt) {
+        throw this.validation(
+          'quorum',
+          'Registra un cuórum válido de mitad más uno antes del acta.',
+        );
+      }
+      const minutes = manager.getRepository(CoexistenceMeetingMinute);
+      await minutes.save(
+        minutes.create({
+          id: randomUUID(),
+          meetingId,
+          version:
+            Math.max(0, ...meeting.minutes.map((minute) => minute.version)) + 1,
+          categories: dto.categories,
+          administrativeDecisions: dto.administrativeDecisions?.trim() || null,
+          institutionalRecommendations:
+            dto.institutionalRecommendations?.trim() || null,
+          privacyAttested: true,
+          createdBy: actorId,
+        }),
+      );
+      meeting.status = CoexistenceMeetingStatus.HELD;
+      meeting.heldAt = meeting.quorumCheckedAt;
+      await meetings.save(meeting);
+      return this.findViewWithManager(manager, companyId, meeting.periodId);
+    });
+  }
+
+  async createCommitment(
+    companyId: string,
+    actorId: string,
+    meetingId: string,
+    dto: CreateCoexistenceCommitmentDto,
+  ) {
+    const meeting = await this.findMeeting(companyId, meetingId);
+    if (meeting.status !== CoexistenceMeetingStatus.HELD) {
+      throw this.validation(
+        'meeting_id',
+        'Guarda el acta antes de registrar compromisos institucionales.',
+      );
+    }
+    if (dto.dueOn < meeting.scheduledAt.toISOString().slice(0, 10)) {
+      throw this.validation(
+        'due_on',
+        'La fecha límite no puede ser anterior a la reunión.',
+      );
+    }
+    const commitments = this.dataSource.getRepository(CoexistenceCommitment);
+    await commitments.save(
+      commitments.create({
+        id: randomUUID(),
+        meetingId,
+        description: dto.description.trim(),
+        responsibleArea: dto.responsibleArea.trim(),
+        dueOn: dto.dueOn,
+        status: CoexistenceCommitmentStatus.OPEN,
+        lastFollowedOn: null,
+        followUps: [],
+        createdBy: actorId,
+      }),
+    );
+    return this.findView(companyId, meeting.periodId);
+  }
+
+  async followUpCommitment(
+    companyId: string,
+    actorId: string,
+    commitmentId: string,
+    dto: FollowUpCoexistenceCommitmentDto,
+  ) {
+    const commitments = this.dataSource.getRepository(CoexistenceCommitment);
+    const commitment = await commitments.findOne({
+      where: { id: commitmentId, meeting: { period: { companyId } } },
+      relations: { meeting: true },
+    });
+    if (!commitment) throw new NotFoundException();
+    if (
+      (commitment.lastFollowedOn &&
+        dto.followedOn < commitment.lastFollowedOn) ||
+      dto.followedOn > new Date().toISOString().slice(0, 10)
+    ) {
+      throw this.validation(
+        'followed_on',
+        'El seguimiento debe respetar la secuencia y no puede quedar en el futuro.',
+      );
+    }
+    commitment.status = dto.status;
+    commitment.lastFollowedOn = dto.followedOn;
+    commitment.followUps = [
+      ...commitment.followUps,
+      {
+        followedOn: dto.followedOn,
+        status: dto.status,
+        note: dto.note.trim(),
+        createdBy: actorId,
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    await commitments.save(commitment);
+    return this.findView(companyId, commitment.meeting.periodId);
+  }
+
+  async createTraining(
+    companyId: string,
+    actorId: string,
+    periodId: string,
+    dto: CreateCoexistenceTrainingDto,
+  ) {
+    const period = await this.periodRepository.findOne({
+      where: { id: periodId, companyId },
+      relations: { members: true },
+    });
+    if (!period) throw new NotFoundException();
+    this.assertStatus(period, CoexistencePeriodStatus.FORMED);
+    const today = new Date().toISOString().slice(0, 10);
+    if (
+      dto.completedOn < period.termStartsOn ||
+      dto.completedOn > period.termEndsOn ||
+      dto.completedOn > today
+    ) {
+      throw this.validation(
+        'completed_on',
+        'La capacitación debe pertenecer al período y no puede quedar en el futuro.',
+      );
+    }
+    const memberIds = new Set(period.members.map((member) => member.id));
+    if (dto.attendeeMemberIds.some((id) => !memberIds.has(id))) {
+      throw this.validation(
+        'attendee_member_ids',
+        'La asistencia solo admite integrantes del período.',
+      );
+    }
+    const trainings = this.dataSource.getRepository(CoexistenceTraining);
+    await trainings.save(
+      trainings.create({
+        id: randomUUID(),
+        periodId,
+        topic: dto.topic.trim(),
+        provider: dto.provider.trim(),
+        completedOn: dto.completedOn,
+        durationMinutes: dto.durationMinutes,
+        attendeeMemberIds: dto.attendeeMemberIds,
+        createdBy: actorId,
+      }),
+    );
+    return this.findView(companyId, periodId);
+  }
+
+  async createAggregateReport(
+    companyId: string,
+    actorId: string,
+    periodId: string,
+    dto: CreateCoexistenceAggregateReportDto,
+  ) {
+    const period = await this.findPeriod(companyId, periodId);
+    this.assertStatus(period, CoexistencePeriodStatus.FORMED);
+    if (
+      (dto.cadence === CoexistenceReportCadence.QUARTERLY && !dto.quarter) ||
+      (dto.cadence === CoexistenceReportCadence.ANNUAL && dto.quarter)
+    ) {
+      throw this.validation(
+        'quarter',
+        'El trimestre es obligatorio solo para informes trimestrales.',
+      );
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    if (
+      dto.periodFrom > dto.periodTo ||
+      dto.periodFrom < period.termStartsOn ||
+      dto.periodTo > period.termEndsOn ||
+      dto.issuedOn < dto.periodTo ||
+      dto.issuedOn > today
+    ) {
+      throw this.validation(
+        'period_from',
+        'El informe debe cubrir fechas válidas del período y no puede emitirse en el futuro.',
+      );
+    }
+    const reports = this.dataSource.getRepository(CoexistenceAggregateReport);
+    await reports.save(
+      reports.create({
+        id: randomUUID(),
+        periodId,
+        cadence: dto.cadence,
+        year: dto.year,
+        quarter: dto.quarter ?? null,
+        periodFrom: dto.periodFrom,
+        periodTo: dto.periodTo,
+        issuedOn: dto.issuedOn,
+        ordinaryMeetings: dto.ordinaryMeetings,
+        extraordinaryMeetings: dto.extraordinaryMeetings,
+        processesReceived: dto.processesReceived,
+        processesClosed: dto.processesClosed,
+        processesReferred: dto.processesReferred,
+        processesOpenAtClose: dto.processesOpenAtClose,
+        processesOver65Days: dto.processesOver65Days,
+        institutionalRecommendations: dto.institutionalRecommendations.trim(),
+        privacyAttested: true,
+        createdBy: actorId,
+      }),
+    );
+    return this.findView(companyId, periodId);
+  }
+
   async assertPeriod(companyId: string, periodId: string) {
     return this.findPeriod(companyId, periodId);
   }
@@ -534,6 +982,9 @@ export class CoexistenceService {
         electors: true,
         candidates: { ballots: true },
         members: true,
+        meetings: { minutes: true, commitments: true },
+        trainings: true,
+        reports: true,
       },
     });
     if (!period) throw new NotFoundException();
@@ -577,6 +1028,9 @@ export class CoexistenceService {
       voting_closes_at: period.votingClosesAt,
       scrutiny_recorded_at: period.scrutinyRecordedAt,
       formed_at: period.formedAt,
+      president_member_id: period.presidentMemberId,
+      secretary_member_id: period.secretaryMemberId,
+      regulation_adopted_on: period.regulationAdoptedOn,
       census: {
         eligible: period.electors?.length ?? 0,
         voted:
@@ -610,6 +1064,72 @@ export class CoexistenceService {
         seat_type: member.seatType,
         seat_order: member.seatOrder,
         eligibility_confirmed: true,
+      })),
+      meetings: (period.meetings ?? [])
+        .sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime())
+        .map((meeting) => ({
+          id: meeting.id,
+          type: meeting.type,
+          scheduled_at: meeting.scheduledAt,
+          location: meeting.location,
+          confidential_activation: meeting.confidentialActivation,
+          status: meeting.status,
+          attendees: meeting.attendees.map((attendee) => ({
+            member_id: attendee.memberId,
+            replaces_member_id: attendee.replacesMemberId,
+          })),
+          quorum_required: meeting.quorumRequired,
+          quorum_present: meeting.quorumPresent,
+          quorum_met: meeting.quorumMet,
+          quorum_checked_at: meeting.quorumCheckedAt,
+          held_at: meeting.heldAt,
+          minutes: (meeting.minutes ?? [])
+            .sort((a, b) => b.version - a.version)
+            .map((minute) => ({
+              id: minute.id,
+              version: minute.version,
+              categories: minute.categories,
+              administrative_decisions: minute.administrativeDecisions,
+              institutional_recommendations:
+                minute.institutionalRecommendations,
+              privacy_attested: minute.privacyAttested,
+              created_at: minute.createdAt,
+            })),
+          commitments: (meeting.commitments ?? []).map((commitment) => ({
+            id: commitment.id,
+            description: commitment.description,
+            responsible_area: commitment.responsibleArea,
+            due_on: commitment.dueOn,
+            status: commitment.status,
+            last_followed_on: commitment.lastFollowedOn,
+            follow_ups: commitment.followUps,
+          })),
+        })),
+      trainings: (period.trainings ?? []).map((training) => ({
+        id: training.id,
+        topic: training.topic,
+        provider: training.provider,
+        completed_on: training.completedOn,
+        duration_minutes: training.durationMinutes,
+        attendee_member_ids: training.attendeeMemberIds,
+      })),
+      reports: (period.reports ?? []).map((report) => ({
+        id: report.id,
+        cadence: report.cadence,
+        year: report.year,
+        quarter: report.quarter,
+        period_from: report.periodFrom,
+        period_to: report.periodTo,
+        issued_on: report.issuedOn,
+        ordinary_meetings: report.ordinaryMeetings,
+        extraordinary_meetings: report.extraordinaryMeetings,
+        processes_received: report.processesReceived,
+        processes_closed: report.processesClosed,
+        processes_referred: report.processesReferred,
+        processes_open_at_close: report.processesOpenAtClose,
+        processes_over_65_days: report.processesOver65Days,
+        institutional_recommendations: report.institutionalRecommendations,
+        privacy_attested: report.privacyAttested,
       })),
     };
   }
@@ -787,6 +1307,63 @@ export class CoexistenceService {
       });
     if (!elector) throw new NotFoundException();
     return elector;
+  }
+
+  private async findMeeting(companyId: string, meetingId: string) {
+    const meeting = await this.dataSource
+      .getRepository(CoexistenceMeeting)
+      .findOne({ where: { id: meetingId, period: { companyId } } });
+    if (!meeting) throw new NotFoundException();
+    return meeting;
+  }
+
+  private validateMeetingAttendees(
+    members: CoexistenceMember[],
+    attendees: RecordCoexistenceAttendanceDto['attendees'],
+  ) {
+    const membersById = new Map(members.map((member) => [member.id, member]));
+    const attendeeIds = new Set(attendees.map((attendee) => attendee.memberId));
+    if (attendeeIds.size !== attendees.length) {
+      throw this.validation(
+        'attendees',
+        'Cada integrante puede registrarse una sola vez.',
+      );
+    }
+    const replacedIds = new Set<string>();
+    for (const attendee of attendees) {
+      const member = membersById.get(attendee.memberId);
+      if (!member) {
+        throw this.validation(
+          'attendees',
+          'La asistencia contiene una persona ajena al período.',
+        );
+      }
+      if (member.seatType === CoexistenceSeatType.PRINCIPAL) {
+        if (attendee.replacesMemberId) {
+          throw this.validation(
+            'attendees',
+            'Un principal no debe registrar reemplazo.',
+          );
+        }
+        continue;
+      }
+      const replaced = attendee.replacesMemberId
+        ? membersById.get(attendee.replacesMemberId)
+        : undefined;
+      if (
+        !replaced ||
+        replaced.seatType !== CoexistenceSeatType.PRINCIPAL ||
+        replaced.representation !== member.representation ||
+        attendeeIds.has(replaced.id) ||
+        replacedIds.has(replaced.id)
+      ) {
+        throw this.validation(
+          'attendees',
+          'Cada suplente debe reemplazar a un principal ausente de la misma representación.',
+        );
+      }
+      replacedIds.add(replaced.id);
+    }
   }
 
   private assertTokenUsable(elector: CoexistenceElector) {

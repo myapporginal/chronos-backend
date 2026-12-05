@@ -1,6 +1,8 @@
 import {
   CoexistenceElectionMode,
   CoexistencePeriodStatus,
+  evaluateCoexistenceQuorum,
+  generateCoexistenceMeetingDates,
   getCoexistenceSeatRequirement,
   getNextCoexistenceStage,
 } from './coexistence.types';
@@ -75,6 +77,36 @@ describe('Workplace coexistence committee policy', () => {
           CoexistenceElectionMode.EXTERNAL,
         ),
       ).toBe(CoexistencePeriodStatus.SCRUTINY);
+    });
+  });
+
+  describe('monthly operation', () => {
+    it('keeps the preferred day and clamps short months through the term', () => {
+      expect(
+        generateCoexistenceMeetingDates('2027-01-31', '2027-05-15'),
+      ).toEqual(['2027-01-31', '2027-02-28', '2027-03-31', '2027-04-30']);
+    });
+
+    it('requires half plus one of principal seats with no second-call fallback', () => {
+      expect(evaluateCoexistenceQuorum(4, 3)).toEqual({
+        required: 3,
+        present: 3,
+        met: true,
+      });
+      expect(evaluateCoexistenceQuorum(4, 2)).toEqual({
+        required: 3,
+        present: 2,
+        met: false,
+      });
+    });
+
+    it('rejects invalid principal or attendance counts', () => {
+      expect(() => evaluateCoexistenceQuorum(0, 0)).toThrow(
+        'El comité debe tener integrantes principales para calcular el cuórum.',
+      );
+      expect(() => evaluateCoexistenceQuorum(4, 5)).toThrow(
+        'La asistencia efectiva no puede superar los puestos principales.',
+      );
     });
   });
 });

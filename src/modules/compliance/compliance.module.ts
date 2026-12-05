@@ -91,6 +91,11 @@ import { CoexistenceElector } from './workplace-coexistence/entities/coexistence
 import { CoexistenceCandidate } from './workplace-coexistence/entities/coexistence-candidate.entity';
 import { CoexistenceBallot } from './workplace-coexistence/entities/coexistence-ballot.entity';
 import { CoexistenceMember } from './workplace-coexistence/entities/coexistence-member.entity';
+import { CoexistenceAggregateReport } from './workplace-coexistence/entities/coexistence-aggregate-report.entity';
+import { CoexistenceCommitment } from './workplace-coexistence/entities/coexistence-commitment.entity';
+import { CoexistenceMeetingMinute } from './workplace-coexistence/entities/coexistence-meeting-minute.entity';
+import { CoexistenceMeeting } from './workplace-coexistence/entities/coexistence-meeting.entity';
+import { CoexistenceTraining } from './workplace-coexistence/entities/coexistence-training.entity';
 import {
   CoexistenceController,
   PublicCoexistenceElectionController,
@@ -149,6 +154,11 @@ import { CoexistenceVotingTokenService } from './workplace-coexistence/coexisten
       CoexistenceCandidate,
       CoexistenceBallot,
       CoexistenceMember,
+      CoexistenceMeeting,
+      CoexistenceMeetingMinute,
+      CoexistenceCommitment,
+      CoexistenceTraining,
+      CoexistenceAggregateReport,
     ]),
     CompaniesModule,
     ComplianceCyclesModule,

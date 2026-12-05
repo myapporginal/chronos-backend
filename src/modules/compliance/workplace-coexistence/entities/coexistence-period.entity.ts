@@ -8,8 +8,11 @@ import {
   CoexistenceScopeType,
 } from '../coexistence.types';
 import { CoexistenceCandidate } from './coexistence-candidate.entity';
+import { CoexistenceAggregateReport } from './coexistence-aggregate-report.entity';
 import { CoexistenceElector } from './coexistence-elector.entity';
+import { CoexistenceMeeting } from './coexistence-meeting.entity';
 import { CoexistenceMember } from './coexistence-member.entity';
+import { CoexistenceTraining } from './coexistence-training.entity';
 
 @Entity('coexistence_periods')
 export class CoexistencePeriod extends BaseEntity {
@@ -90,6 +93,15 @@ export class CoexistencePeriod extends BaseEntity {
   @Column({ name: 'formed_at', type: 'timestamptz', nullable: true })
   formedAt!: Date | null;
 
+  @Column({ name: 'president_member_id', type: 'uuid', nullable: true })
+  presidentMemberId!: string | null;
+
+  @Column({ name: 'secretary_member_id', type: 'uuid', nullable: true })
+  secretaryMemberId!: string | null;
+
+  @Column({ name: 'regulation_adopted_on', type: 'date', nullable: true })
+  regulationAdoptedOn!: string | null;
+
   @Column({ name: 'created_by', type: 'uuid' })
   createdBy!: string;
 
@@ -109,4 +121,13 @@ export class CoexistencePeriod extends BaseEntity {
 
   @OneToMany(() => CoexistenceMember, (member) => member.period)
   members!: CoexistenceMember[];
+
+  @OneToMany(() => CoexistenceMeeting, (meeting) => meeting.period)
+  meetings!: CoexistenceMeeting[];
+
+  @OneToMany(() => CoexistenceTraining, (training) => training.period)
+  trainings!: CoexistenceTraining[];
+
+  @OneToMany(() => CoexistenceAggregateReport, (report) => report.period)
+  reports!: CoexistenceAggregateReport[];
 }

@@ -38,10 +38,19 @@ import type { Response } from 'express';
 import {
   CastCoexistenceBallotDto,
   CoexistenceEvidenceContext,
+  ConfigureCoexistenceLeadershipDto,
+  CreateCoexistenceAggregateReportDto,
+  CreateCoexistenceCommitmentDto,
+  CreateCoexistenceMeetingDto,
   CreateCoexistencePeriodDto,
+  CreateCoexistenceTrainingDto,
+  FollowUpCoexistenceCommitmentDto,
   FormCoexistenceCommitteeDto,
+  GenerateCoexistenceCalendarDto,
   OpenCoexistenceCallDto,
+  RecordCoexistenceAttendanceDto,
   RecordExternalCoexistenceResultsDto,
+  SaveCoexistenceMinuteDto,
   SaveCoexistenceCandidatesDto,
 } from './coexistence.dto';
 import { CoexistenceService } from './coexistence.service';
@@ -174,6 +183,166 @@ export class CoexistenceController {
     return {
       detail: 'Comité de Convivencia conformado correctamente.',
       data: await this.service.form(
+        this.requireTenant(request),
+        request.user.sub,
+        id,
+        dto,
+      ),
+    };
+  }
+
+  @Put('periods/:id/leadership')
+  @RequirePermissions(SAVE_PERMISSION)
+  async configureLeadership(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: ConfigureCoexistenceLeadershipDto,
+    @Request() request: RequestWithUser,
+  ) {
+    return {
+      detail: 'Gobierno y reglamento del comité actualizados.',
+      data: await this.service.configureLeadership(
+        this.requireTenant(request),
+        id,
+        dto,
+      ),
+    };
+  }
+
+  @Post('periods/:id/meeting-calendar')
+  @RequirePermissions(SAVE_PERMISSION)
+  async generateCalendar(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: GenerateCoexistenceCalendarDto,
+    @Request() request: RequestWithUser,
+  ) {
+    return {
+      detail: 'Calendario mensual generado correctamente.',
+      data: await this.service.generateMeetingCalendar(
+        this.requireTenant(request),
+        request.user.sub,
+        id,
+        dto,
+      ),
+    };
+  }
+
+  @Post('periods/:id/meetings')
+  @RequirePermissions(SAVE_PERMISSION)
+  async createMeeting(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: CreateCoexistenceMeetingDto,
+    @Request() request: RequestWithUser,
+  ) {
+    return {
+      detail: 'Activación extraordinaria registrada sin datos del caso.',
+      data: await this.service.createMeeting(
+        this.requireTenant(request),
+        request.user.sub,
+        id,
+        dto,
+      ),
+    };
+  }
+
+  @Put('meetings/:id/attendance')
+  @RequirePermissions(SAVE_PERMISSION)
+  async attendance(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: RecordCoexistenceAttendanceDto,
+    @Request() request: RequestWithUser,
+  ) {
+    return {
+      detail: 'Asistencia y cuórum registrados correctamente.',
+      data: await this.service.recordMeetingAttendance(
+        this.requireTenant(request),
+        id,
+        dto,
+      ),
+    };
+  }
+
+  @Post('meetings/:id/minutes')
+  @RequirePermissions(SAVE_PERMISSION)
+  async saveMinute(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: SaveCoexistenceMinuteDto,
+    @Request() request: RequestWithUser,
+  ) {
+    return {
+      detail: 'Acta operativa confidencial guardada correctamente.',
+      data: await this.service.saveMeetingMinute(
+        this.requireTenant(request),
+        request.user.sub,
+        id,
+        dto,
+      ),
+    };
+  }
+
+  @Post('meetings/:id/commitments')
+  @RequirePermissions(SAVE_PERMISSION)
+  async createCommitment(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: CreateCoexistenceCommitmentDto,
+    @Request() request: RequestWithUser,
+  ) {
+    return {
+      detail: 'Compromiso institucional registrado correctamente.',
+      data: await this.service.createCommitment(
+        this.requireTenant(request),
+        request.user.sub,
+        id,
+        dto,
+      ),
+    };
+  }
+
+  @Post('commitments/:id/follow-ups')
+  @RequirePermissions(SAVE_PERMISSION)
+  async followUpCommitment(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: FollowUpCoexistenceCommitmentDto,
+    @Request() request: RequestWithUser,
+  ) {
+    return {
+      detail: 'Seguimiento institucional registrado correctamente.',
+      data: await this.service.followUpCommitment(
+        this.requireTenant(request),
+        request.user.sub,
+        id,
+        dto,
+      ),
+    };
+  }
+
+  @Post('periods/:id/trainings')
+  @RequirePermissions(SAVE_PERMISSION)
+  async createTraining(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: CreateCoexistenceTrainingDto,
+    @Request() request: RequestWithUser,
+  ) {
+    return {
+      detail: 'Capacitación del comité registrada correctamente.',
+      data: await this.service.createTraining(
+        this.requireTenant(request),
+        request.user.sub,
+        id,
+        dto,
+      ),
+    };
+  }
+
+  @Post('periods/:id/reports')
+  @RequirePermissions(SAVE_PERMISSION)
+  async createReport(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: CreateCoexistenceAggregateReportDto,
+    @Request() request: RequestWithUser,
+  ) {
+    return {
+      detail: 'Informe agregado registrado correctamente.',
+      data: await this.service.createAggregateReport(
         this.requireTenant(request),
         request.user.sub,
         id,
