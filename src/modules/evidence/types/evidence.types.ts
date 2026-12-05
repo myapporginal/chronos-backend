@@ -1,0 +1,51 @@
+export enum EvidenceSensitivity {
+  INTERNAL = 'internal',
+  RESTRICTED = 'restricted',
+  MEDICAL = 'medical',
+}
+
+export enum EvidenceTargetType {
+  RESPONSIBLE_SST = 'responsible_sst',
+  SOCIAL_SECURITY_PAYROLL = 'social_security_payroll',
+  ANNUAL_PLAN_ACTIVITY = 'annual_plan_activity',
+  MEDICAL_EVALUATION = 'medical_evaluation',
+  RISK_MATRIX_ARL = 'risk_matrix_arl',
+  CONTROL_MEASURE = 'control_measure',
+  STANDARD = 'standard',
+}
+
+export interface EvidenceFile {
+  originalname: string;
+  mimetype: string;
+  size: number;
+  buffer: Buffer;
+}
+
+export interface EvidenceTarget {
+  type: EvidenceTargetType;
+  id: string;
+  contextKey?: string;
+}
+
+export interface EvidenceVersionView {
+  id: string;
+  documentId: string;
+  companyId: string;
+  classification: string;
+  sensitivity: EvidenceSensitivity;
+  validityYear: number;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  contentHash: string;
+  version: number;
+  isCurrent: boolean;
+  uploadedBy: string;
+  uploadedAt: Date;
+  metadata: Record<string, unknown>;
+  targetType: EvidenceTargetType;
+  targetId: string;
+  contextKey: string | null;
+  standardCodes: string[];
+  uploadedByName?: string;
+}
