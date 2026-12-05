@@ -1,4 +1,5 @@
 import { NotFoundException } from '@common/exceptions/not-found.exception';
+import { ConflictException } from '@common/exceptions/conflict.exception';
 import { ValidationException } from '@common/exceptions/validation.exception';
 import { User } from '@modules/access-control/users/user.entity';
 import { SharedComplianceDomain } from '@modules/compliance/cycles/services/shared-standard-context';
@@ -14,7 +15,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { DataSource, EntityManager, Repository } from 'typeorm';
-import { ControlStatus } from '../common/utils/enums';
+import { ControlMeasureSource, ControlStatus } from '../common/utils/enums';
 import { RiskAssessment } from '../risk-assessment/risk-assessment.entity';
 import {
   CompleteControlMeasureDto,
@@ -169,6 +170,8 @@ export class ControlMeasureService {
         effectivenessRating: null,
         createdBy: userId,
         updatedBy: userId,
+        source: ControlMeasureSource.MANUAL,
+        sourceId: null,
       }),
     );
     return this.getOverview(companyId);
@@ -184,6 +187,7 @@ export class ControlMeasureService {
       where: { id: measureId, companyId },
     });
     if (!measure) throw new NotFoundException();
+    this.assertManuallyManaged(measure);
     await this.requireRisk(companyId, dto.riskAssessmentId);
     const responsible = await this.resolveResponsible(
       companyId,
@@ -224,6 +228,7 @@ export class ControlMeasureService {
     file: UploadedControlMeasureFile,
   ) {
     const existing = await this.requireMeasure(companyId, measureId);
+    this.assertManuallyManaged(existing);
     const context = await this.standardContext.resolve(
       companyId,
       existing.dueDate,
@@ -258,6 +263,8 @@ export class ControlMeasureService {
   ) {
     const completionDate =
       dto.completionDate ?? new Date().toISOString().slice(0, 10);
+    const current = await this.requireMeasure(companyId, measureId);
+    this.assertManuallyManaged(current);
     if (completionDate > new Date().toISOString().slice(0, 10)) {
       throw new ValidationException([
         {
@@ -395,8 +402,12 @@ export class ControlMeasureService {
       completion_date: measure.completionDate,
       status: measure.status,
       is_overdue: evaluation.isOverdue,
-      can_complete: evaluation.canComplete,
+      can_complete:
+        measure.source === ControlMeasureSource.MANUAL &&
+        evaluation.canComplete,
       effectiveness_rating: measure.effectivenessRating,
+      source: measure.source,
+      source_id: measure.sourceId,
       current_evidence: currentEvidence
         ? this.toEvidenceView(currentEvidence)
         : null,
@@ -425,6 +436,14 @@ export class ControlMeasureService {
           'Adjunta una evidencia antes de marcar la medida como completada.',
       },
     ]);
+  }
+
+  private assertManuallyManaged(measure: ControlMeasure): void {
+    if (measure.source === ControlMeasureSource.INVESTIGATION_ACTION) {
+      throw new ConflictException(
+        'Esta medida se actualiza desde el seguimiento de la investigación.',
+      );
+    }
   }
 
   private userName(user: User): string {

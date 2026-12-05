@@ -68,6 +68,8 @@ import { WorkEventInvestigationWorkflowService } from './incidents/work-event-in
 import { InvestigationSnapshotService } from './incidents/services/investigation-snapshot.service';
 import { InvestigationAcceptanceTokenService } from './incidents/services/investigation-acceptance-token.service';
 import { PublicInvestigationAcceptanceController } from './incidents/public-investigation-acceptance.controller';
+import { InvestigationActionFollowUp } from './incidents/entities/investigation-action-follow-up.entity';
+import { WorkEventInvestigationActionTrackingService } from './incidents/work-event-investigation-action-tracking.service';
 
 @Module({
   imports: [
@@ -101,6 +103,7 @@ import { PublicInvestigationAcceptanceController } from './incidents/public-inve
       InvestigationTeamParticipant,
       InvestigationCause,
       InvestigationAction,
+      InvestigationActionFollowUp,
       InvestigationReview,
       InvestigationAcceptance,
       InvestigationTransition,
@@ -141,6 +144,7 @@ import { PublicInvestigationAcceptanceController } from './incidents/public-inve
     WorkEventInvestigationWorkflowService,
     InvestigationSnapshotService,
     InvestigationAcceptanceTokenService,
+    WorkEventInvestigationActionTrackingService,
   ],
 })
 export class ComplianceModule {}

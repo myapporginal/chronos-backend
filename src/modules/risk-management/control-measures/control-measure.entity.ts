@@ -2,7 +2,11 @@ import { BaseEntity } from '@common/utils/entities/base.entity';
 import { Employee } from '@modules/organization-structure/employees/employee.entity';
 import { EvidenceVersionView } from '@modules/evidence/types/evidence.types';
 import { Column, Entity, JoinColumn, ManyToOne } from 'typeorm';
-import { ControlHierarchyLevel, ControlStatus } from '../common/utils/enums';
+import {
+  ControlHierarchyLevel,
+  ControlMeasureSource,
+  ControlStatus,
+} from '../common/utils/enums';
 import { RiskAssessment } from '../risk-assessment/risk-assessment.entity';
 import { User } from '@modules/access-control/users/user.entity';
 
@@ -60,6 +64,16 @@ export class ControlMeasure extends BaseEntity {
 
   @Column({ name: 'updated_by', type: 'uuid', nullable: true })
   updatedBy!: string | null;
+
+  @Column({
+    type: 'enum',
+    enum: ControlMeasureSource,
+    default: ControlMeasureSource.MANUAL,
+  })
+  source!: ControlMeasureSource;
+
+  @Column({ name: 'source_id', type: 'uuid', nullable: true })
+  sourceId!: string | null;
 
   // Relaciones
   @ManyToOne(() => RiskAssessment, (ra) => ra.controlMeasures, {

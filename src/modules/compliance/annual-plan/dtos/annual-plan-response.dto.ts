@@ -29,6 +29,8 @@ class AnnualPlanActivityDto {
   @ApiPropertyOptional({ type: String, format: 'date', nullable: true })
   completion_date!: string | null;
   @ApiProperty({ enum: PlanActivitySource }) source!: PlanActivitySource;
+  @ApiPropertyOptional({ format: 'uuid', nullable: true })
+  source_id!: string | null;
   @ApiProperty() is_overdue!: boolean;
   @ApiPropertyOptional({ type: AnnualPlanEvidenceDto, nullable: true })
   evidence!: AnnualPlanEvidenceDto | null;
@@ -36,7 +38,12 @@ class AnnualPlanActivityDto {
 
 class AnnualPlanSuggestionDto {
   @ApiProperty({
-    enum: [PlanActivitySource.TRAINING, PlanActivitySource.PRIORITY_RISK],
+    enum: [
+      PlanActivitySource.TRAINING,
+      PlanActivitySource.PRIORITY_RISK,
+      PlanActivitySource.CONTROL_MEASURE,
+      PlanActivitySource.INVESTIGATION_ACTION,
+    ],
   })
   source!: string;
   @ApiProperty({ format: 'uuid' }) source_id!: string;

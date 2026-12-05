@@ -47,6 +47,12 @@ import {
   ReviewInvestigationDto,
 } from './dtos/investigation-workflow.dto';
 import { WorkEventInvestigationWorkflowService } from './work-event-investigation-workflow.service';
+import {
+  LinkInvestigationActionControlDto,
+  RecordInvestigationActionFollowUpDto,
+  ScheduleInvestigationActionDto,
+} from './dtos/investigation-action-tracking.dto';
+import { WorkEventInvestigationActionTrackingService } from './work-event-investigation-action-tracking.service';
 
 @Controller({ path: 'compliance/incidents', version: '1' })
 @ApiTags('Cumplimiento - Reporte de eventos')
@@ -57,7 +63,137 @@ export class WorkEventsController {
     private readonly investigations: WorkEventInvestigationsService,
     private readonly investigationAnalysis: WorkEventInvestigationAnalysisService,
     private readonly investigationWorkflow: WorkEventInvestigationWorkflowService,
+    private readonly actionTracking: WorkEventInvestigationActionTrackingService,
   ) {}
+
+  @Post(':eventId/investigation/actions/:actionId/follow-ups')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('save:events:own-company')
+  @ApiOperation({
+    summary: 'Registrar un seguimiento de una medida de investigación',
+  })
+  async recordActionFollowUp(
+    @Param('eventId', new ParseUUIDPipe({ version: '4' })) eventId: string,
+    @Param('actionId', new ParseUUIDPipe({ version: '4' })) actionId: string,
+    @Body() dto: RecordInvestigationActionFollowUpDto,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    await this.actionTracking.recordFollowUp(
+      companyId,
+      request.user.sub,
+      eventId,
+      actionId,
+      dto,
+    );
+    return { detail: 'Seguimiento registrado y vínculos actualizados.' };
+  }
+
+  @Post(':eventId/investigation/actions/:actionId/control-measure')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('save:events:own-company')
+  @ApiOperation({ summary: 'Vincular una medida con la matriz de riesgos' })
+  async linkActionControlMeasure(
+    @Param('eventId', new ParseUUIDPipe({ version: '4' })) eventId: string,
+    @Param('actionId', new ParseUUIDPipe({ version: '4' })) actionId: string,
+    @Body() dto: LinkInvestigationActionControlDto,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    await this.actionTracking.linkControlMeasure(
+      companyId,
+      request.user.sub,
+      eventId,
+      actionId,
+      dto,
+    );
+    return { detail: 'Medida vinculada con el control de la matriz.' };
+  }
+
+  @Post(':eventId/investigation/actions/:actionId/annual-plan')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('save:events:own-company')
+  @ApiOperation({ summary: 'Programar una medida en el plan anual' })
+  async scheduleAction(
+    @Param('eventId', new ParseUUIDPipe({ version: '4' })) eventId: string,
+    @Param('actionId', new ParseUUIDPipe({ version: '4' })) actionId: string,
+    @Body() dto: ScheduleInvestigationActionDto,
+    @Request() request: RequestWithUser,
+  ) {
+    const companyId = this.requireTenant(request);
+    await this.actionTracking.scheduleInAnnualPlan(
+      companyId,
+      request.user.sub,
+      eventId,
+      actionId,
+      dto,
+    );
+    return { detail: 'Medida programada en el plan anual.' };
+  }
+
+  @Post(':eventId/investigation/actions/:actionId/evidence')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('save:events:own-company')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiOperation({ summary: 'Cargar evidencia del seguimiento de una medida' })
+  async uploadActionEvidence(
+    @Param('eventId', new ParseUUIDPipe({ version: '4' })) eventId: string,
+    @Param('actionId', new ParseUUIDPipe({ version: '4' })) actionId: string,
+    @UploadedFile() file: EvidenceFile | undefined,
+    @Request() request: RequestWithUser,
+  ) {
+    if (!file) {
+      throw new ValidationException([
+        { field: 'file', message: 'Selecciona un archivo para cargar.' },
+      ]);
+    }
+    const companyId = this.requireTenant(request);
+    await this.actionTracking.uploadEvidence(
+      companyId,
+      request.user.sub,
+      eventId,
+      actionId,
+      file,
+    );
+    return { detail: 'Evidencia de seguimiento registrada.' };
+  }
+
+  @Get('investigation-action-evidence/:evidenceId/download')
+  @RequirePermissions('view:events:own-company')
+  @ApiProduces('application/pdf', 'image/jpeg', 'image/png')
+  @ApiOperation({ summary: 'Descargar evidencia de seguimiento' })
+  async downloadActionEvidence(
+    @Param('evidenceId', new ParseUUIDPipe({ version: '4' }))
+    evidenceId: string,
+    @Request() request: RequestWithUser,
+    @Res() response: Response,
+  ): Promise<void> {
+    const companyId = this.requireTenant(request);
+    const { evidence, content } = await this.actionTracking.downloadEvidence(
+      companyId,
+      request.user.sub,
+      evidenceId,
+    );
+    response.setHeader('Content-Type', evidence.mimeType);
+    response.setHeader('Content-Length', content.length.toString());
+    response.setHeader('Cache-Control', 'private, no-store');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(evidence.originalName)}`,
+    );
+    response.send(content);
+  }
 
   @Post(':eventId/investigation/reviews')
   @RequirePermissions('save:events:own-company')

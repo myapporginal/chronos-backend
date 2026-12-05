@@ -79,6 +79,13 @@ export enum InvestigationActionStatus {
   COMPLETED = 'completed',
 }
 
+export enum InvestigationActionEffectiveness {
+  PENDING_VERIFICATION = 'pending_verification',
+  EFFECTIVE = 'effective',
+  PARTIALLY_EFFECTIVE = 'partially_effective',
+  INEFFECTIVE = 'ineffective',
+}
+
 export interface FieldIssue {
   field: string;
   message: string;

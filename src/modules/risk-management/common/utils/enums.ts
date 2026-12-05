@@ -33,3 +33,8 @@ export enum ControlStatus {
   COMPLETED = 'completed',
   DELAYED = 'delayed',
 }
+
+export enum ControlMeasureSource {
+  MANUAL = 'manual',
+  INVESTIGATION_ACTION = 'investigation_action',
+}

@@ -13,6 +13,7 @@ export enum EvidenceTargetType {
   CONTROL_MEASURE = 'control_measure',
   STANDARD = 'standard',
   WORK_EVENT_REPORT = 'work_event_report',
+  INVESTIGATION_ACTION = 'investigation_action',
 }
 
 export interface EvidenceFile {

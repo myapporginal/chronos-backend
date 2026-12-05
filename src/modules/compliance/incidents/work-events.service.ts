@@ -11,6 +11,9 @@ import { Employee } from '@modules/organization-structure/employees/employee.ent
 import { WorkArea } from '@modules/organization-structure/work-areas/work-area.entity';
 import { WorkCenter } from '@modules/organization-structure/work-centers/work-center.entity';
 import { Hazard } from '@modules/risk-management/hazards/hazard.entity';
+import { RiskAssessment } from '@modules/risk-management/risk-assessment/risk-assessment.entity';
+import { ControlMeasure } from '@modules/risk-management/control-measures/control-measure.entity';
+import { AnnualPlanActivity } from '../annual-plan/entities/annual-plan-activity.entity';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
@@ -34,6 +37,7 @@ import { WorkEventInvestigation } from './entities/work-event-investigation.enti
 import { WorkEvent } from './entities/work-event.entity';
 import {
   InvestigationAcceptanceKind,
+  InvestigationActionStatus,
   InvestigationReviewStatus,
   InvestigationStatus,
   WorkEventType,
@@ -68,6 +72,12 @@ export class WorkEventsService {
     private readonly standardContext: SharedStandardContextService,
     private readonly evidenceService: EvidenceService,
     private readonly dataSource: DataSource,
+    @InjectRepository(RiskAssessment)
+    private readonly riskRepository: Repository<RiskAssessment>,
+    @InjectRepository(ControlMeasure)
+    private readonly controlRepository: Repository<ControlMeasure>,
+    @InjectRepository(AnnualPlanActivity)
+    private readonly activityRepository: Repository<AnnualPlanActivity>,
   ) {}
 
   async getOverview(companyId: string) {
@@ -79,6 +89,9 @@ export class WorkEventsService {
       workCenters,
       workAreas,
       hazards,
+      risks,
+      controls,
+      annualActivities,
     ] = await Promise.all([
       this.eventRepository.find({
         where: { companyId },
@@ -91,7 +104,12 @@ export class WorkEventsService {
           investigation: {
             participants: true,
             causes: true,
-            actions: { causes: true },
+            actions: {
+              causes: true,
+              followUps: { creator: true },
+              controlMeasure: { riskAssessment: { hazard: true } },
+              annualPlanActivity: { plan: true },
+            },
             reviews: { acceptances: true },
           },
         },
@@ -120,6 +138,21 @@ export class WorkEventsService {
         where: [{ companyId }, { companyId: IsNull() }],
         order: { name: 'ASC' },
       }),
+      this.riskRepository.find({
+        where: { companyId },
+        relations: { hazard: true, workCenter: true },
+        order: { processName: 'ASC' },
+      }),
+      this.controlRepository.find({
+        where: { companyId },
+        relations: { riskAssessment: { hazard: true } },
+        order: { dueDate: 'ASC' },
+      }),
+      this.activityRepository.find({
+        where: { companyId },
+        relations: { plan: true },
+        order: { dueDate: 'ASC' },
+      }),
     ]);
     const reportIds = events.flatMap((event) =>
       event.reports.map((report) => report.id),
@@ -135,6 +168,20 @@ export class WorkEventsService {
       grouped.set(item.targetId, items);
       return grouped;
     }, new Map<string, typeof evidence>());
+    const actionIds = events.flatMap(
+      (event) => event.investigation?.actions.map((action) => action.id) ?? [],
+    );
+    const actionEvidence = await this.evidenceService.listDomainEvidence(
+      companyId,
+      EvidenceTargetType.INVESTIGATION_ACTION,
+      actionIds,
+    );
+    const evidenceByAction = actionEvidence.reduce((grouped, item) => {
+      const items = grouped.get(item.targetId) ?? [];
+      items.push(item);
+      grouped.set(item.targetId, items);
+      return grouped;
+    }, new Map<string, typeof actionEvidence>());
 
     return {
       legal_calendar: calendar
@@ -167,9 +214,28 @@ export class WorkEventsService {
           id: hazard.id,
           name: hazard.name,
         })),
+        risk_assessments: risks.map((risk) => ({
+          id: risk.id,
+          hazard_name: risk.hazard.name,
+          process_name: risk.processName,
+          work_center_name: risk.workCenter.name,
+        })),
+        control_measures: controls.map((control) => ({
+          id: control.id,
+          risk_assessment_id: control.riskAssessmentId,
+          description: control.description,
+          hazard_name: control.riskAssessment.hazard.name,
+          source: control.source,
+        })),
+        annual_plan_activities: annualActivities.map((activity) => ({
+          id: activity.id,
+          year: activity.plan.year,
+          title: activity.title,
+          source: activity.source,
+        })),
       },
       events: events.map((event) =>
-        this.toDetailedView(event, evidenceByReport),
+        this.toDetailedView(event, evidenceByReport, evidenceByAction),
       ),
     };
   }
@@ -508,6 +574,10 @@ export class WorkEventsService {
       string,
       Awaited<ReturnType<EvidenceService['listDomainEvidence']>>
     >,
+    evidenceByAction: Map<
+      string,
+      Awaited<ReturnType<EvidenceService['listDomainEvidence']>>
+    >,
   ) {
     const investigation = event.investigation;
     const teamEvaluation = investigation
@@ -610,6 +680,54 @@ export class WorkEventsService {
               due_on: action.dueOn,
               status: action.status,
               completed_on: action.completedOn,
+              effectiveness: action.effectiveness,
+              last_followed_on: action.lastFollowedOn,
+              is_overdue:
+                action.status !== InvestigationActionStatus.COMPLETED &&
+                action.dueOn < new Date().toISOString().slice(0, 10),
+              planning_status: action.annualPlanActivityId
+                ? 'scheduled'
+                : 'pending',
+              control_measure: action.controlMeasure
+                ? {
+                    id: action.controlMeasure.id,
+                    description: action.controlMeasure.description,
+                    hazard_name:
+                      action.controlMeasure.riskAssessment.hazard.name,
+                  }
+                : null,
+              annual_plan_activity: action.annualPlanActivity
+                ? {
+                    id: action.annualPlanActivity.id,
+                    year: action.annualPlanActivity.plan.year,
+                    title: action.annualPlanActivity.title,
+                  }
+                : null,
+              follow_ups: action.followUps
+                .slice()
+                .sort((left, right) =>
+                  right.followedOn.localeCompare(left.followedOn),
+                )
+                .map((followUp) => ({
+                  id: followUp.id,
+                  previous_status: followUp.previousStatus,
+                  status: followUp.status,
+                  followed_on: followUp.followedOn,
+                  note: followUp.note,
+                  effectiveness: followUp.effectiveness,
+                  created_by_name:
+                    `${followUp.creator.firstName} ${followUp.creator.lastName}`.trim() ||
+                    followUp.creator.email,
+                  created_at: followUp.createdAt,
+                })),
+              evidence: (evidenceByAction.get(action.id) ?? []).map((item) => ({
+                id: item.id,
+                original_name: item.originalName,
+                mime_type: item.mimeType,
+                size_bytes: item.sizeBytes,
+                version: item.version,
+                uploaded_at: item.uploadedAt,
+              })),
               cause_ids: action.causes.map((cause) => cause.id),
             })),
             latest_review: latestReview

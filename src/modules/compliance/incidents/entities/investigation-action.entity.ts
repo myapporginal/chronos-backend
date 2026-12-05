@@ -6,12 +6,18 @@ import {
   JoinTable,
   ManyToMany,
   ManyToOne,
+  OneToMany,
 } from 'typeorm';
 import {
   InvestigationActionInterventionLevel,
+  InvestigationActionEffectiveness,
   InvestigationActionStatus,
 } from '../types/work-event.types';
+import { ControlMeasure } from '@modules/risk-management/control-measures/control-measure.entity';
+import { AnnualPlanActivity } from '../../annual-plan/entities/annual-plan-activity.entity';
+import { EvidenceVersionView } from '@modules/evidence/types/evidence.types';
 import { InvestigationCause } from './investigation-cause.entity';
+import { InvestigationActionFollowUp } from './investigation-action-follow-up.entity';
 import { WorkEventInvestigation } from './work-event-investigation.entity';
 
 @Entity('investigation_actions')
@@ -44,8 +50,27 @@ export class InvestigationAction extends BaseEntity {
   @Column({ name: 'completed_on', type: 'date', nullable: true })
   completedOn!: string | null;
 
+  @Column({
+    type: 'enum',
+    enum: InvestigationActionEffectiveness,
+    nullable: true,
+  })
+  effectiveness!: InvestigationActionEffectiveness | null;
+
+  @Column({ name: 'last_followed_on', type: 'date', nullable: true })
+  lastFollowedOn!: string | null;
+
+  @Column({ name: 'control_measure_id', type: 'uuid', nullable: true })
+  controlMeasureId!: string | null;
+
+  @Column({ name: 'annual_plan_activity_id', type: 'uuid', nullable: true })
+  annualPlanActivityId!: string | null;
+
   @Column({ name: 'created_by', type: 'uuid' })
   createdBy!: string;
+
+  @Column({ name: 'updated_by', type: 'uuid' })
+  updatedBy!: string;
 
   @ManyToOne(
     () => WorkEventInvestigation,
@@ -64,4 +89,17 @@ export class InvestigationAction extends BaseEntity {
     inverseJoinColumn: { name: 'cause_id', referencedColumnName: 'id' },
   })
   causes!: InvestigationCause[];
+
+  @OneToMany(() => InvestigationActionFollowUp, (followUp) => followUp.action)
+  followUps!: InvestigationActionFollowUp[];
+
+  @ManyToOne(() => ControlMeasure, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'control_measure_id' })
+  controlMeasure!: ControlMeasure | null;
+
+  @ManyToOne(() => AnnualPlanActivity, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'annual_plan_activity_id' })
+  annualPlanActivity!: AnnualPlanActivity | null;
+
+  evidence!: EvidenceVersionView[];
 }
