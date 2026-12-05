@@ -1,13 +1,16 @@
 import { NotFoundException } from '@common/exceptions/not-found.exception';
 import { ValidationException } from '@common/exceptions/validation.exception';
 import { Employee } from '@modules/organization-structure/employees/employee.entity';
+import { EvidenceService } from '@modules/evidence/evidence.service';
+import {
+  EvidenceSensitivity,
+  EvidenceTargetType,
+} from '@modules/evidence/types/evidence.types';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { DataSource, Repository } from 'typeorm';
-import { PrivateStoragePort } from '../storage/private-storage.port';
 import { UpsertMedicalEvaluationDto } from './dtos/upsert-medical-evaluation.dto';
-import { MedicalEvaluationEvidence } from './entities/medical-evaluation-evidence.entity';
 import { MedicalEvaluationRevision } from './entities/medical-evaluation-revision.entity';
 import { MedicalEvaluation } from './entities/medical-evaluation.entity';
 import {
@@ -32,14 +35,12 @@ export class MedicalEvaluationService {
   constructor(
     @InjectRepository(MedicalEvaluation)
     private readonly evaluationRepository: Repository<MedicalEvaluation>,
-    @InjectRepository(MedicalEvaluationEvidence)
-    private readonly evidenceRepository: Repository<MedicalEvaluationEvidence>,
     @InjectRepository(MedicalEvaluationRevision)
     private readonly revisionRepository: Repository<MedicalEvaluationRevision>,
     @InjectRepository(Employee)
     private readonly employeeRepository: Repository<Employee>,
     private readonly dataSource: DataSource,
-    private readonly storage: PrivateStoragePort,
+    private readonly evidenceService: EvidenceService,
   ) {}
 
   async getOverview(
@@ -57,10 +58,17 @@ export class MedicalEvaluationService {
         .getMany(),
       this.evaluationRepository.find({
         where: { companyId },
-        relations: { evidence: true },
         order: { evaluationDate: 'DESC', createdAt: 'DESC' },
       }),
     ]);
+    const evidence = await this.evidenceService.listDomainEvidence(
+      companyId,
+      EvidenceTargetType.MEDICAL_EVALUATION,
+      evaluations.map((record) => record.id),
+    );
+    for (const record of evaluations) {
+      record.evidence = evidence.filter((item) => item.targetId === record.id);
+    }
     const activeIds = workers
       .filter((worker) => worker.isActive)
       .map((worker) => worker.id);
@@ -109,7 +117,7 @@ export class MedicalEvaluationService {
                   mime_type: currentEvidence.mimeType,
                   size_bytes: currentEvidence.sizeBytes,
                   version: currentEvidence.version,
-                  uploaded_at: currentEvidence.createdAt,
+                  uploaded_at: currentEvidence.uploadedAt,
                 }
               : null,
             updated_at: record.updatedAt,
@@ -190,51 +198,26 @@ export class MedicalEvaluationService {
     evaluationId: string,
     file: UploadedMedicalEvaluationFile,
   ) {
-    await this.requireEvaluation(companyId, evaluationId);
-    const stored = await this.storage.save({
-      tenantId: companyId,
-      extension: this.extensionFor(file.mimetype),
-      content: file.buffer,
+    const evaluation = await this.requireEvaluation(companyId, evaluationId);
+    await this.evidenceService.saveDomainEvidence({
+      companyId,
+      actorId: userId,
+      validityYear: Number(evaluation.evaluationDate.slice(0, 4)),
+      classification: 'medical_certificate',
+      sensitivity: EvidenceSensitivity.MEDICAL,
+      target: { type: EvidenceTargetType.MEDICAL_EVALUATION, id: evaluationId },
+      standardCodes: ['ART9-12', 'ART9-13'],
+      file,
     });
-    try {
-      await this.dataSource.transaction(async (manager) => {
-        const evidence = manager.getRepository(MedicalEvaluationEvidence);
-        const latest = await evidence.findOne({
-          where: { evaluationId, isCurrent: true },
-          order: { version: 'DESC' },
-        });
-        await evidence.update(
-          { evaluationId, isCurrent: true },
-          { isCurrent: false },
-        );
-        await evidence.save(
-          evidence.create({
-            id: randomUUID(),
-            companyId,
-            evaluationId,
-            originalName: file.originalname.slice(0, 255),
-            storageKey: stored.key,
-            mimeType: file.mimetype,
-            sizeBytes: file.size,
-            version: (latest?.version ?? 0) + 1,
-            isCurrent: true,
-            uploadedBy: userId,
-          }),
-        );
-      });
-    } catch (error) {
-      await this.storage.remove(stored.key);
-      throw error;
-    }
     return this.getOverview(companyId, MedicalEvaluationAccessLevel.INDIVIDUAL);
   }
 
-  async downloadEvidence(companyId: string, evidenceId: string) {
-    const evidence = await this.evidenceRepository.findOne({
-      where: { id: evidenceId, companyId },
-    });
-    if (!evidence) throw new NotFoundException();
-    return { evidence, content: await this.storage.read(evidence.storageKey) };
+  async downloadEvidence(
+    companyId: string,
+    actorId: string,
+    evidenceId: string,
+  ) {
+    return this.evidenceService.downloadVersion(companyId, actorId, evidenceId);
   }
 
   async getHistory(companyId: string, evaluationId: string) {
@@ -289,13 +272,5 @@ export class MedicalEvaluationService {
       restrictions: record.restrictions,
       next_evaluation_date: record.nextEvaluationDate,
     };
-  }
-
-  private extensionFor(mimeType: string): string {
-    return {
-      'application/pdf': '.pdf',
-      'image/jpeg': '.jpg',
-      'image/png': '.png',
-    }[mimeType] as string;
   }
 }

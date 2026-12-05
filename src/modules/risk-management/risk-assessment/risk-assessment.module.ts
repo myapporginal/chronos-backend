@@ -12,13 +12,12 @@ import { SstResponsible } from '@modules/compliance/responsible-sst/entities/sst
 import { RiskMatrix } from './entities/risk-matrix.entity';
 import { RiskMatrixVersion } from './entities/risk-matrix-version.entity';
 import { RiskMatrixWorkflowService } from './risk-matrix-workflow.service';
-import { RiskMatrixArlEvidence } from './entities/risk-matrix-arl-evidence.entity';
 import { RiskMatrixParticipant } from './entities/risk-matrix-participant.entity';
 import { RiskMatrixReviewTrigger } from './entities/risk-matrix-review-trigger.entity';
 import { Employee } from '@modules/organization-structure/employees/employee.entity';
-import { PrivateStorageModule } from '@modules/compliance/storage/private-storage.module';
 import { RiskMatrixAssuranceController } from './risk-matrix-assurance.controller';
 import { RiskMatrixAssuranceService } from './risk-matrix-assurance.service';
+import { EvidenceModule } from '@modules/evidence/evidence.module';
 
 @Module({
   imports: [
@@ -32,12 +31,11 @@ import { RiskMatrixAssuranceService } from './risk-matrix-assurance.service';
       SstResponsible,
       RiskMatrix,
       RiskMatrixVersion,
-      RiskMatrixArlEvidence,
       RiskMatrixParticipant,
       RiskMatrixReviewTrigger,
       Employee,
     ]),
-    PrivateStorageModule,
+    EvidenceModule,
   ],
   controllers: [RiskAssessmentController, RiskMatrixAssuranceController],
   providers: [

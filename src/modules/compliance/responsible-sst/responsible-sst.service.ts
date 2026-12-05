@@ -2,15 +2,17 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { Repository } from 'typeorm';
-import { NotFoundException } from '@common/exceptions/not-found.exception';
 import { CompaniesService } from '@modules/organization-structure/companies/companies.service';
 import { ApplicabilityService } from '@modules/organization-structure/companies/services/applicability.service';
+import { EvidenceService } from '@modules/evidence/evidence.service';
+import {
+  EvidenceSensitivity,
+  EvidenceTargetType,
+} from '@modules/evidence/types/evidence.types';
 import { UpdateResponsibleDto } from './dtos/update-responsible.dto';
-import { ResponsibleEvidence } from './entities/responsible-evidence.entity';
 import { SstResponsible } from './entities/sst-responsible.entity';
 import { ResponsibleProfileEvaluatorService } from './services/responsible-profile-evaluator.service';
 import { EvidenceType } from './types/responsible-sst.types';
-import { PrivateStoragePort } from '../storage/private-storage.port';
 import { DesignationService } from '../legal-representative/designation.service';
 
 export interface UploadedEvidenceFile {
@@ -80,12 +82,10 @@ export class ResponsibleSstService {
   constructor(
     @InjectRepository(SstResponsible)
     private readonly responsibleRepository: Repository<SstResponsible>,
-    @InjectRepository(ResponsibleEvidence)
-    private readonly evidenceRepository: Repository<ResponsibleEvidence>,
     private readonly companiesService: CompaniesService,
     private readonly applicabilityService: ApplicabilityService,
     private readonly evaluator: ResponsibleProfileEvaluatorService,
-    private readonly storage: PrivateStoragePort,
+    private readonly evidenceService: EvidenceService,
     private readonly designationService: DesignationService,
   ) {}
 
@@ -96,10 +96,15 @@ export class ResponsibleSstService {
     const [company, profile, evidence] = await Promise.all([
       this.companiesService.findById(companyId),
       this.responsibleRepository.findOne({ where: { companyId } }),
-      this.evidenceRepository.find({
-        where: { companyId },
-        order: { evidenceType: 'ASC', version: 'DESC' },
-      }),
+      this.evidenceService
+        .listDomainEvidence(companyId, EvidenceTargetType.RESPONSIBLE_SST, [
+          companyId,
+        ])
+        .then((items) =>
+          items.filter(
+            (item) => item.validityYear === new Date().getFullYear(),
+          ),
+        ),
     ]);
     const applicability = this.applicabilityService.calculate(
       company.employeeCount,
@@ -112,7 +117,7 @@ export class ResponsibleSstService {
     );
     const currentEvidenceTypes = evidence
       .filter((item) => item.isCurrent)
-      .map((item) => item.evidenceType);
+      .map((item) => item.classification as EvidenceType);
     if (
       designationState.designation.status === 'accepted' &&
       !currentEvidenceTypes.includes(EvidenceType.DESIGNATION)
@@ -142,13 +147,13 @@ export class ResponsibleSstService {
         : null,
       evidence: evidence.map((item) => ({
         id: item.id,
-        evidence_type: item.evidenceType,
+        evidence_type: item.classification as EvidenceType,
         original_name: item.originalName,
         mime_type: item.mimeType,
         size_bytes: item.sizeBytes,
         version: item.version,
         is_current: item.isCurrent,
-        created_at: item.createdAt,
+        created_at: item.uploadedAt,
       })),
       evaluation: {
         status: evaluation.status,
@@ -190,74 +195,25 @@ export class ResponsibleSstService {
     evidenceType: EvidenceType,
     file: UploadedEvidenceFile,
   ): Promise<ResponsibleOverview> {
-    const extension = this.extensionFor(file.mimetype);
-    const stored = await this.storage.save({
-      tenantId: companyId,
-      extension,
-      content: file.buffer,
+    await this.evidenceService.saveDomainEvidence({
+      companyId,
+      actorId: userId,
+      validityYear: new Date().getFullYear(),
+      classification: evidenceType,
+      sensitivity: EvidenceSensitivity.RESTRICTED,
+      target: { type: EvidenceTargetType.RESPONSIBLE_SST, id: companyId },
+      standardCodes: ['ART9-01'],
+      file,
     });
-
-    try {
-      await this.evidenceRepository.manager.transaction(async (manager) => {
-        const repository = manager.getRepository(ResponsibleEvidence);
-        const latest = await repository.findOne({
-          where: { companyId, evidenceType },
-          order: { version: 'DESC' },
-        });
-
-        await repository.update(
-          { companyId, evidenceType, isCurrent: true },
-          { isCurrent: false },
-        );
-
-        await repository.save(
-          repository.create({
-            id: randomUUID(),
-            companyId,
-            evidenceType,
-            originalName: file.originalname.slice(0, 255),
-            storageKey: stored.key,
-            mimeType: file.mimetype,
-            sizeBytes: file.size,
-            version: (latest?.version ?? 0) + 1,
-            isCurrent: true,
-            uploadedBy: userId,
-          }),
-        );
-      });
-    } catch (error) {
-      await this.storage.remove(stored.key);
-      throw error;
-    }
 
     return this.getOverview(companyId, userId);
   }
 
   async downloadEvidence(
     companyId: string,
+    actorId: string,
     evidenceId: string,
-  ): Promise<{ evidence: ResponsibleEvidence; content: Buffer }> {
-    const evidence = await this.evidenceRepository.findOne({
-      where: { id: evidenceId, companyId },
-    });
-    if (!evidence) {
-      throw new NotFoundException([
-        { field: 'evidence_id', message: 'La evidencia no fue encontrada.' },
-      ]);
-    }
-
-    return {
-      evidence,
-      content: await this.storage.read(evidence.storageKey),
-    };
-  }
-
-  private extensionFor(mimeType: string): string {
-    const extensions: Record<string, string> = {
-      'application/pdf': 'pdf',
-      'image/jpeg': 'jpg',
-      'image/png': 'png',
-    };
-    return extensions[mimeType] ?? 'bin';
+  ) {
+    return this.evidenceService.downloadVersion(companyId, actorId, evidenceId);
   }
 }

@@ -2,13 +2,17 @@ import { ConflictException } from '@common/exceptions/conflict.exception';
 import { ValidationException } from '@common/exceptions/validation.exception';
 import { User } from '@modules/access-control/users/user.entity';
 import { SstResponsible } from '@modules/compliance/responsible-sst/entities/sst-responsible.entity';
+import { EvidenceService } from '@modules/evidence/evidence.service';
+import {
+  EvidenceTargetType,
+  EvidenceVersionView,
+} from '@modules/evidence/types/evidence.types';
 import { Company } from '@modules/organization-structure/companies/companies.entity';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomUUID } from 'node:crypto';
 import { DataSource, EntityManager, In, IsNull, Repository } from 'typeorm';
 import { ApproveRiskMatrixDto } from './dtos/risk-matrix-workflow.dto';
-import { RiskMatrixArlEvidence } from './entities/risk-matrix-arl-evidence.entity';
 import { RiskMatrixParticipant } from './entities/risk-matrix-participant.entity';
 import { RiskMatrixReviewTrigger } from './entities/risk-matrix-review-trigger.entity';
 import { RiskMatrixVersion } from './entities/risk-matrix-version.entity';
@@ -45,6 +49,7 @@ export class RiskMatrixWorkflowService {
     private readonly assessmentRepository: Repository<RiskAssessment>,
     @InjectRepository(SstResponsible)
     private readonly responsibleRepository: Repository<SstResponsible>,
+    private readonly evidenceService: EvidenceService,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -179,14 +184,20 @@ export class RiskMatrixWorkflowService {
         }),
         manager.getRepository(SstResponsible).findOne({ where: { companyId } }),
         manager.getRepository(Company).findOneByOrFail({ id: companyId }),
-        manager.getRepository(RiskMatrixArlEvidence).find({
-          where: {
-            matrixId: matrix.id,
-            matrixVersion: matrix.currentVersion,
-            isCurrent: true,
-          },
-          order: { fileVersion: 'ASC' },
-        }),
+        this.evidenceService
+          .listDomainEvidence(
+            companyId,
+            EvidenceTargetType.RISK_MATRIX_ARL,
+            [matrix.id],
+            manager,
+          )
+          .then((items) =>
+            items.filter(
+              (item) =>
+                item.isCurrent &&
+                Number(item.metadata.matrix_version) === matrix.currentVersion,
+            ),
+          ),
         manager.getRepository(RiskMatrixParticipant).find({
           where: {
             matrixId: matrix.id,
@@ -267,7 +278,7 @@ export class RiskMatrixWorkflowService {
     approvedBy: string,
     approvedAt: Date,
     note: string | null,
-    arlEvidence: RiskMatrixArlEvidence[],
+    arlEvidence: EvidenceVersionView[],
     participants: RiskMatrixParticipant[],
     reviewTriggers: RiskMatrixReviewTrigger[],
   ): Record<string, unknown> {
@@ -293,9 +304,9 @@ export class RiskMatrixWorkflowService {
       arl_evidence: arlEvidence.map((evidence) => ({
         id: evidence.id,
         original_name: evidence.originalName,
-        file_version: evidence.fileVersion,
-        visit_date: evidence.visitDate,
-        uploaded_at: evidence.createdAt,
+        file_version: evidence.version,
+        visit_date: evidence.metadata.visit_date,
+        uploaded_at: evidence.uploadedAt,
       })),
       participation: participants.map((participant) => ({
         id: participant.id,

@@ -1,12 +1,10 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CompaniesModule } from '@modules/organization-structure/companies/companies.module';
-import { ResponsibleEvidence } from './responsible-sst/entities/responsible-evidence.entity';
 import { SstResponsible } from './responsible-sst/entities/sst-responsible.entity';
 import { ResponsibleSstController } from './responsible-sst/responsible-sst.controller';
 import { ResponsibleSstService } from './responsible-sst/responsible-sst.service';
 import { ResponsibleProfileEvaluatorService } from './responsible-sst/services/responsible-profile-evaluator.service';
-import { PrivateStorageModule } from './storage/private-storage.module';
 import { User } from '@modules/access-control/users/user.entity';
 import { DesignationAcceptance } from './legal-representative/entities/designation-acceptance.entity';
 import { LegalRepresentativeActivation } from './legal-representative/entities/legal-representative-activation.entity';
@@ -20,7 +18,6 @@ import { DesignationService } from './legal-representative/designation.service';
 import { ActivationTokenService } from './legal-representative/services/activation-token.service';
 import { DesignationSnapshotService } from './legal-representative/services/designation-snapshot.service';
 import { Employee } from '@modules/organization-structure/employees/employee.entity';
-import { PayrollEvidence } from './social-security/entities/payroll-evidence.entity';
 import { SocialSecurityPayrollController } from './social-security/social-security-payroll.controller';
 import { SocialSecurityPayrollService } from './social-security/social-security-payroll.service';
 import { Company } from '@modules/organization-structure/companies/companies.entity';
@@ -36,31 +33,28 @@ import { TrainingService } from './trainings/training.service';
 import { TrainingAttendanceTokenService } from './trainings/services/training-attendance-token.service';
 import { AnnualPlan } from './annual-plan/entities/annual-plan.entity';
 import { AnnualPlanActivity } from './annual-plan/entities/annual-plan-activity.entity';
-import { AnnualPlanEvidence } from './annual-plan/entities/annual-plan-evidence.entity';
 import { AnnualPlanAcceptance } from './annual-plan/entities/annual-plan-acceptance.entity';
 import { AnnualPlanController } from './annual-plan/annual-plan.controller';
 import { AnnualPlanService } from './annual-plan/annual-plan.service';
 import { AnnualPlanSnapshotService } from './annual-plan/services/annual-plan-snapshot.service';
 import { MedicalEvaluation } from './medical-evaluations/entities/medical-evaluation.entity';
-import { MedicalEvaluationEvidence } from './medical-evaluations/entities/medical-evaluation-evidence.entity';
 import { MedicalEvaluationRevision } from './medical-evaluations/entities/medical-evaluation-revision.entity';
 import { MedicalEvaluationController } from './medical-evaluations/medical-evaluation.controller';
 import { MedicalEvaluationService } from './medical-evaluations/medical-evaluation.service';
 import { ControlMeasure } from '@modules/risk-management/control-measures/control-measure.entity';
 import { StandardsController } from './standards/standards.controller';
 import { ComplianceCyclesModule } from './cycles/compliance-cycles.module';
+import { EvidenceModule } from '@modules/evidence/evidence.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([
       SstResponsible,
-      ResponsibleEvidence,
       User,
       LegalRepresentative,
       LegalRepresentativeActivation,
       DesignationAcceptance,
       Employee,
-      PayrollEvidence,
       Company,
       RiskAssessment,
       SstTraining,
@@ -68,16 +62,14 @@ import { ComplianceCyclesModule } from './cycles/compliance-cycles.module';
       TrainingAttendanceLink,
       AnnualPlan,
       AnnualPlanActivity,
-      AnnualPlanEvidence,
       AnnualPlanAcceptance,
       MedicalEvaluation,
-      MedicalEvaluationEvidence,
       MedicalEvaluationRevision,
       ControlMeasure,
     ]),
     CompaniesModule,
-    PrivateStorageModule,
     ComplianceCyclesModule,
+    EvidenceModule,
   ],
   controllers: [
     ResponsibleSstController,

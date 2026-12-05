@@ -120,6 +120,7 @@ export class RiskMatrixAssuranceController {
     if (!req.tenantId) throw new UnauthorizedException();
     const { evidence, content } = await this.service.downloadEvidence(
       req.tenantId,
+      req.user.sub,
       evidenceId,
     );
     response.setHeader('Content-Type', evidence.mimeType);

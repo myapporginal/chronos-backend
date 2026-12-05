@@ -1,11 +1,10 @@
 import { BaseEntity } from '@common/utils/entities/base.entity';
 import { Employee } from '@modules/organization-structure/employees/employee.entity';
+import { EvidenceVersionView } from '@modules/evidence/types/evidence.types';
 import { Column, Entity, JoinColumn, ManyToOne } from 'typeorm';
 import { ControlHierarchyLevel, ControlStatus } from '../common/utils/enums';
 import { RiskAssessment } from '../risk-assessment/risk-assessment.entity';
 import { User } from '@modules/access-control/users/user.entity';
-import { OneToMany } from 'typeorm';
-import { ControlMeasureEvidence } from './control-measure-evidence.entity';
 
 @Entity('control_measures')
 export class ControlMeasure extends BaseEntity {
@@ -80,6 +79,5 @@ export class ControlMeasure extends BaseEntity {
   @JoinColumn({ name: 'responsible_employee_id' })
   responsibleEmployee!: Employee | null;
 
-  @OneToMany(() => ControlMeasureEvidence, (evidence) => evidence.measure)
-  evidence!: ControlMeasureEvidence[];
+  evidence!: EvidenceVersionView[];
 }

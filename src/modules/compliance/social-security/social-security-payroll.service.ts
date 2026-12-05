@@ -1,13 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { randomUUID } from 'node:crypto';
-import { Between, IsNull, Repository } from 'typeorm';
-import { NotFoundException } from '@common/exceptions/not-found.exception';
+import { Repository } from 'typeorm';
 import { ValidationException } from '@common/exceptions/validation.exception';
 import { Employee } from '@modules/organization-structure/employees/employee.entity';
 import { WorkerType } from '@modules/organization-structure/employees/employee-affiliation';
-import { PrivateStoragePort } from '../storage/private-storage.port';
-import { PayrollEvidence } from './entities/payroll-evidence.entity';
+import { EvidenceService } from '@modules/evidence/evidence.service';
+import {
+  EvidenceSensitivity,
+  EvidenceTargetType,
+  EvidenceVersionView,
+} from '@modules/evidence/types/evidence.types';
 import { evaluatePayrollPeriod } from './services/payroll-period-evaluator';
 import { PayrollEvidenceType } from './types/payroll.types';
 
@@ -52,14 +54,18 @@ export interface PayrollOverview {
   validation_scope: string;
 }
 
+interface PayrollEvidenceRecord extends EvidenceVersionView {
+  period: string;
+  evidenceType: PayrollEvidenceType;
+  employeeId: string | null;
+}
+
 @Injectable()
 export class SocialSecurityPayrollService {
   constructor(
-    @InjectRepository(PayrollEvidence)
-    private readonly evidenceRepository: Repository<PayrollEvidence>,
     @InjectRepository(Employee)
     private readonly employeeRepository: Repository<Employee>,
-    private readonly storage: PrivateStoragePort,
+    private readonly evidenceService: EvidenceService,
   ) {}
 
   async getOverview(
@@ -81,15 +87,16 @@ export class SocialSecurityPayrollService {
     }
 
     const [evidence, workers] = await Promise.all([
-      this.evidenceRepository.find({
-        where: {
+      this.evidenceService
+        .listDomainEvidence(
           companyId,
-          period: Between(`${year}-01-01`, `${year}-12-31`),
-          isCurrent: true,
-        },
-        relations: { employee: true },
-        order: { period: 'DESC', createdAt: 'DESC' },
-      }),
+          EvidenceTargetType.SOCIAL_SECURITY_PAYROLL,
+        )
+        .then((items) =>
+          items
+            .filter((item) => item.validityYear === year && item.isCurrent)
+            .map((item) => this.toPayrollRecord(item)),
+        ),
       this.employeeRepository
         .createQueryBuilder('employee')
         .innerJoinAndSelect('employee.workCenter', 'workCenter')
@@ -186,70 +193,34 @@ export class SocialSecurityPayrollService {
       evidenceType,
       employeeId,
     );
-    const extension = this.extensionFor(file.mimetype);
-    const stored = await this.storage.save({
-      tenantId: companyId,
-      extension,
-      content: file.buffer,
+    await this.evidenceService.saveDomainEvidence({
+      companyId,
+      actorId: userId,
+      validityYear: year,
+      classification: evidenceType,
+      sensitivity: EvidenceSensitivity.RESTRICTED,
+      target: {
+        type: EvidenceTargetType.SOCIAL_SECURITY_PAYROLL,
+        id: targetEmployeeId ?? companyId,
+        contextKey: periodDate,
+      },
+      standardCodes: ['ART9-03'],
+      documentMetadata: {
+        period: periodDate,
+        employee_id: targetEmployeeId,
+      },
+      file,
     });
-
-    try {
-      await this.evidenceRepository.manager.transaction(async (manager) => {
-        const repository = manager.getRepository(PayrollEvidence);
-        const employeeCriterion = targetEmployeeId ?? IsNull();
-        const scope = {
-          companyId,
-          period: periodDate,
-          evidenceType,
-          employeeId: employeeCriterion,
-        };
-        const latest = await repository.findOne({
-          where: scope,
-          order: { version: 'DESC' },
-        });
-
-        await repository.update(
-          { ...scope, isCurrent: true },
-          { isCurrent: false },
-        );
-        await repository.save(
-          repository.create({
-            id: randomUUID(),
-            companyId,
-            period: periodDate,
-            evidenceType,
-            employeeId: targetEmployeeId,
-            originalName: file.originalname.slice(0, 255),
-            storageKey: stored.key,
-            mimeType: file.mimetype,
-            sizeBytes: file.size,
-            version: (latest?.version ?? 0) + 1,
-            isCurrent: true,
-            uploadedBy: userId,
-          }),
-        );
-      });
-    } catch (error) {
-      await this.storage.remove(stored.key);
-      throw error;
-    }
 
     return this.getOverview(companyId, year);
   }
 
   async downloadEvidence(
     companyId: string,
+    actorId: string,
     evidenceId: string,
-  ): Promise<{ evidence: PayrollEvidence; content: Buffer }> {
-    const evidence = await this.evidenceRepository.findOne({
-      where: { id: evidenceId, companyId },
-    });
-    if (!evidence) {
-      throw new NotFoundException([
-        { field: 'evidence_id', message: 'La evidencia no fue encontrada.' },
-      ]);
-    }
-    return { evidence, content: await this.storage.read(evidence.storageKey) };
+  ) {
+    return this.evidenceService.downloadVersion(companyId, actorId, evidenceId);
   }
 
   private async validateTarget(
@@ -344,7 +315,7 @@ export class SocialSecurityPayrollService {
     );
   }
 
-  private toEvidenceView(evidence: PayrollEvidence): PayrollEvidenceView {
+  private toEvidenceView(evidence: PayrollEvidenceRecord): PayrollEvidenceView {
     return {
       id: evidence.id,
       evidence_type: evidence.evidenceType,
@@ -353,15 +324,17 @@ export class SocialSecurityPayrollService {
       mime_type: evidence.mimeType,
       size_bytes: evidence.sizeBytes,
       version: evidence.version,
-      uploaded_at: evidence.createdAt,
+      uploaded_at: evidence.uploadedAt,
     };
   }
 
-  private extensionFor(mimeType: string): string {
-    return (
-      { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' }[
-        mimeType
-      ] ?? 'bin'
-    );
+  private toPayrollRecord(
+    evidence: EvidenceVersionView,
+  ): PayrollEvidenceRecord {
+    return Object.assign(evidence, {
+      period: String(evidence.metadata.period),
+      evidenceType: evidence.classification as PayrollEvidenceType,
+      employeeId: (evidence.metadata.employee_id as string | null) ?? null,
+    });
   }
 }

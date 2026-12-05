@@ -2,13 +2,13 @@ import { BaseEntity } from '@common/utils/entities/base.entity';
 import { User } from '@modules/access-control/users/user.entity';
 import { Company } from '@modules/organization-structure/companies/companies.entity';
 import { Employee } from '@modules/organization-structure/employees/employee.entity';
-import { Column, Entity, JoinColumn, ManyToOne, OneToMany } from 'typeorm';
+import { EvidenceVersionView } from '@modules/evidence/types/evidence.types';
+import { Column, Entity, JoinColumn, ManyToOne } from 'typeorm';
 import {
   PlanActivitySource,
   PlanActivityStatus,
 } from '../types/annual-plan.types';
 import { AnnualPlan } from './annual-plan.entity';
-import { AnnualPlanEvidence } from './annual-plan-evidence.entity';
 
 @Entity('sst_annual_plan_activities')
 export class AnnualPlanActivity extends BaseEntity {
@@ -90,6 +90,5 @@ export class AnnualPlanActivity extends BaseEntity {
   @JoinColumn({ name: 'updated_by' })
   updater!: User;
 
-  @OneToMany(() => AnnualPlanEvidence, (evidence) => evidence.activity)
-  evidence!: AnnualPlanEvidence[];
+  evidence!: EvidenceVersionView[];
 }

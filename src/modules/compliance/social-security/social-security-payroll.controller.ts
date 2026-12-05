@@ -145,6 +145,7 @@ export class SocialSecurityPayrollController {
     if (!req.tenantId) throw new UnauthorizedException();
     const { evidence, content } = await this.service.downloadEvidence(
       req.tenantId,
+      req.user.sub,
       params.id,
     );
     const encodedName = encodeURIComponent(evidence.originalName);

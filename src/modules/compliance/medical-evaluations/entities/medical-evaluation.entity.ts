@@ -2,12 +2,12 @@ import { BaseEntity } from '@common/utils/entities/base.entity';
 import { User } from '@modules/access-control/users/user.entity';
 import { Company } from '@modules/organization-structure/companies/companies.entity';
 import { Employee } from '@modules/organization-structure/employees/employee.entity';
+import { EvidenceVersionView } from '@modules/evidence/types/evidence.types';
 import { Column, Entity, JoinColumn, ManyToOne, OneToMany } from 'typeorm';
 import {
   MedicalAptitude,
   MedicalEvaluationType,
 } from '../types/medical-evaluation.types';
-import { MedicalEvaluationEvidence } from './medical-evaluation-evidence.entity';
 import { MedicalEvaluationRevision } from './medical-evaluation-revision.entity';
 
 @Entity('sst_medical_evaluations')
@@ -47,8 +47,7 @@ export class MedicalEvaluation extends BaseEntity {
   @ManyToOne(() => User, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'updated_by' })
   updater!: User;
-  @OneToMany(() => MedicalEvaluationEvidence, (evidence) => evidence.evaluation)
-  evidence!: MedicalEvaluationEvidence[];
+  evidence!: EvidenceVersionView[];
   @OneToMany(() => MedicalEvaluationRevision, (revision) => revision.evaluation)
   revisions!: MedicalEvaluationRevision[];
 }

@@ -1,19 +1,23 @@
 import { NotFoundException } from '@common/exceptions/not-found.exception';
 import { ValidationException } from '@common/exceptions/validation.exception';
 import { User } from '@modules/access-control/users/user.entity';
-import { PrivateStoragePort } from '@modules/compliance/storage/private-storage.port';
+import { EvidenceService } from '@modules/evidence/evidence.service';
+import {
+  EvidenceSensitivity,
+  EvidenceTargetType,
+  EvidenceVersionView,
+} from '@modules/evidence/types/evidence.types';
 import { Employee } from '@modules/organization-structure/employees/employee.entity';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 import { ControlStatus } from '../common/utils/enums';
 import { RiskAssessment } from '../risk-assessment/risk-assessment.entity';
 import {
   CompleteControlMeasureDto,
   UpsertControlMeasureDto,
 } from './dtos/control-measure.dto';
-import { ControlMeasureEvidence } from './control-measure-evidence.entity';
 import { ControlMeasure } from './control-measure.entity';
 import {
   evaluateControlMeasure,
@@ -33,14 +37,12 @@ export class ControlMeasureService {
   constructor(
     @InjectRepository(ControlMeasure)
     private readonly measureRepository: Repository<ControlMeasure>,
-    @InjectRepository(ControlMeasureEvidence)
-    private readonly evidenceRepository: Repository<ControlMeasureEvidence>,
     @InjectRepository(RiskAssessment)
     private readonly riskRepository: Repository<RiskAssessment>,
     @InjectRepository(Employee)
     private readonly employeeRepository: Repository<Employee>,
     private readonly dataSource: DataSource,
-    private readonly storage: PrivateStoragePort,
+    private readonly evidenceService: EvidenceService,
   ) {}
 
   async getOverview(companyId: string) {
@@ -56,7 +58,6 @@ export class ControlMeasureService {
           riskAssessment: { hazard: true, workCenter: true },
           responsible: true,
           responsibleEmployee: true,
-          evidence: { uploader: true },
         },
         order: { dueDate: 'ASC', createdAt: 'DESC' },
       }),
@@ -69,6 +70,16 @@ export class ControlMeasureService {
         .addOrderBy('employee.last_name', 'ASC')
         .getMany(),
     ]);
+    const evidence = await this.evidenceService.listDomainEvidence(
+      companyId,
+      EvidenceTargetType.CONTROL_MEASURE,
+      measures.map((measure) => measure.id),
+    );
+    for (const measure of measures) {
+      measure.evidence = evidence.filter(
+        (item) => item.targetId === measure.id,
+      );
+    }
 
     const measureCountByRisk = new Map<string, number>();
     for (const measure of measures) {
@@ -200,32 +211,24 @@ export class ControlMeasureService {
     measureId: string,
     file: UploadedControlMeasureFile,
   ) {
-    await this.requireMeasure(companyId, measureId);
-    const stored = await this.storage.save({
-      tenantId: companyId,
-      extension: this.extensionFor(file.mimetype),
-      content: file.buffer,
-    });
-    try {
-      await this.dataSource.transaction(async (manager) => {
+    const existing = await this.requireMeasure(companyId, measureId);
+    await this.evidenceService.saveDomainEvidence({
+      companyId,
+      actorId: userId,
+      validityYear: Number(existing.dueDate.slice(0, 4)),
+      classification: 'execution_support',
+      sensitivity: EvidenceSensitivity.INTERNAL,
+      target: { type: EvidenceTargetType.CONTROL_MEASURE, id: measureId },
+      standardCodes: ['ART9-16'],
+      file,
+      withinTransaction: async (manager) => {
         const measure = await manager.getRepository(ControlMeasure).findOne({
           where: { id: measureId, companyId },
           lock: { mode: 'pessimistic_write' },
         });
         if (!measure) throw new NotFoundException();
-        await this.saveEvidence(
-          manager.getRepository(ControlMeasureEvidence),
-          companyId,
-          userId,
-          measureId,
-          file,
-          stored.key,
-        );
-      });
-    } catch (error) {
-      await this.storage.remove(stored.key);
-      throw error;
-    }
+      },
+    });
     return this.getOverview(companyId);
   }
 
@@ -246,55 +249,50 @@ export class ControlMeasureService {
         },
       ]);
     }
-    const stored = file
-      ? await this.storage.save({
-          tenantId: companyId,
-          extension: this.extensionFor(file.mimetype),
-          content: file.buffer,
-        })
-      : null;
-    try {
-      await this.dataSource.transaction(async (manager) => {
-        const measures = manager.getRepository(ControlMeasure);
-        const measure = await measures.findOne({
-          where: { id: measureId, companyId },
-          lock: { mode: 'pessimistic_write' },
-        });
-        if (!measure) throw new NotFoundException();
-        const evidence = manager.getRepository(ControlMeasureEvidence);
-        const currentEvidence = await evidence.findOne({
-          where: { measureId, isCurrent: true },
-        });
-        if (!file && !currentEvidence) throw this.completionValidation();
-        if (file && stored) {
-          await this.saveEvidence(
-            evidence,
-            companyId,
-            userId,
-            measureId,
-            file,
-            stored.key,
-          );
-        }
-        measure.status = ControlStatus.COMPLETED;
-        measure.completionDate = completionDate;
-        measure.effectivenessRating = dto.effectivenessRating ?? null;
-        measure.updatedBy = userId;
-        await measures.save(measure);
+    const persistCompletion = async (manager: EntityManager) => {
+      const measures = manager.getRepository(ControlMeasure);
+      const measure = await measures.findOne({
+        where: { id: measureId, companyId },
+        lock: { mode: 'pessimistic_write' },
       });
-    } catch (error) {
-      if (stored) await this.storage.remove(stored.key);
-      throw error;
+      if (!measure) throw new NotFoundException();
+      measure.status = ControlStatus.COMPLETED;
+      measure.completionDate = completionDate;
+      measure.effectivenessRating = dto.effectivenessRating ?? null;
+      measure.updatedBy = userId;
+      await measures.save(measure);
+    };
+    if (file) {
+      const measure = await this.requireMeasure(companyId, measureId);
+      await this.evidenceService.saveDomainEvidence({
+        companyId,
+        actorId: userId,
+        validityYear: Number(measure.dueDate.slice(0, 4)),
+        classification: 'execution_support',
+        sensitivity: EvidenceSensitivity.INTERNAL,
+        target: { type: EvidenceTargetType.CONTROL_MEASURE, id: measureId },
+        standardCodes: ['ART9-16'],
+        file,
+        withinTransaction: persistCompletion,
+      });
+    } else {
+      const hasEvidence = await this.evidenceService.hasCurrentDomainEvidence(
+        companyId,
+        EvidenceTargetType.CONTROL_MEASURE,
+        measureId,
+      );
+      if (!hasEvidence) throw this.completionValidation();
+      await this.dataSource.transaction(persistCompletion);
     }
     return this.getOverview(companyId);
   }
 
-  async downloadEvidence(companyId: string, evidenceId: string) {
-    const evidence = await this.evidenceRepository.findOne({
-      where: { id: evidenceId, companyId },
-    });
-    if (!evidence) throw new NotFoundException();
-    return { evidence, content: await this.storage.read(evidence.storageKey) };
+  async downloadEvidence(
+    companyId: string,
+    actorId: string,
+    evidenceId: string,
+  ) {
+    return this.evidenceService.downloadVersion(companyId, actorId, evidenceId);
   }
 
   private async requireRisk(companyId: string, riskId: string) {
@@ -335,38 +333,6 @@ export class ControlMeasureService {
       id: employee.id,
       name: `${employee.firstName} ${employee.lastName}`.trim(),
     };
-  }
-
-  private async saveEvidence(
-    repository: Repository<ControlMeasureEvidence>,
-    companyId: string,
-    userId: string,
-    measureId: string,
-    file: UploadedControlMeasureFile,
-    storageKey: string,
-  ): Promise<void> {
-    const latest = await repository.findOne({
-      where: { measureId },
-      order: { version: 'DESC' },
-    });
-    await repository.update(
-      { measureId, isCurrent: true },
-      { isCurrent: false },
-    );
-    await repository.save(
-      repository.create({
-        id: randomUUID(),
-        companyId,
-        measureId,
-        originalName: file.originalname.slice(0, 255),
-        storageKey,
-        mimeType: file.mimetype,
-        sizeBytes: file.size,
-        version: (latest?.version ?? 0) + 1,
-        isCurrent: true,
-        uploadedBy: userId,
-      }),
-    );
   }
 
   private toRiskView(risk: RiskAssessment, measureCount: number) {
@@ -416,7 +382,7 @@ export class ControlMeasureService {
     };
   }
 
-  private toEvidenceView(evidence: ControlMeasureEvidence) {
+  private toEvidenceView(evidence: EvidenceVersionView) {
     return {
       id: evidence.id,
       original_name: evidence.originalName,
@@ -424,8 +390,8 @@ export class ControlMeasureService {
       size_bytes: evidence.sizeBytes,
       version: evidence.version,
       is_current: evidence.isCurrent,
-      uploaded_by_name: this.userName(evidence.uploader),
-      uploaded_at: evidence.createdAt,
+      uploaded_by_name: evidence.uploadedByName ?? '',
+      uploaded_at: evidence.uploadedAt,
     };
   }
 
@@ -437,12 +403,6 @@ export class ControlMeasureService {
           'Adjunta una evidencia antes de marcar la medida como completada.',
       },
     ]);
-  }
-
-  private extensionFor(mimeType: string): string {
-    if (mimeType === 'application/pdf') return 'pdf';
-    if (mimeType === 'image/png') return 'png';
-    return 'jpg';
   }
 
   private userName(user: User): string {

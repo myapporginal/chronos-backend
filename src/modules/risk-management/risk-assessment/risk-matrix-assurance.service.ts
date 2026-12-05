@@ -1,7 +1,11 @@
-import { NotFoundException } from '@common/exceptions/not-found.exception';
 import { ValidationException } from '@common/exceptions/validation.exception';
 import { User } from '@modules/access-control/users/user.entity';
-import { PrivateStoragePort } from '@modules/compliance/storage/private-storage.port';
+import { EvidenceService } from '@modules/evidence/evidence.service';
+import {
+  EvidenceSensitivity,
+  EvidenceTargetType,
+  EvidenceVersionView,
+} from '@modules/evidence/types/evidence.types';
 import { Employee } from '@modules/organization-structure/employees/employee.entity';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -12,7 +16,6 @@ import {
   ReportRiskMatrixChangeDto,
   UploadRiskMatrixArlEvidenceDto,
 } from './dtos/risk-matrix-assurance.dto';
-import { RiskMatrixArlEvidence } from './entities/risk-matrix-arl-evidence.entity';
 import { RiskMatrixParticipant } from './entities/risk-matrix-participant.entity';
 import { RiskMatrixReviewTrigger } from './entities/risk-matrix-review-trigger.entity';
 import { RiskMatrixVersion } from './entities/risk-matrix-version.entity';
@@ -38,8 +41,6 @@ export class RiskMatrixAssuranceService {
     private readonly matrixRepository: Repository<RiskMatrix>,
     @InjectRepository(RiskMatrixVersion)
     private readonly versionRepository: Repository<RiskMatrixVersion>,
-    @InjectRepository(RiskMatrixArlEvidence)
-    private readonly evidenceRepository: Repository<RiskMatrixArlEvidence>,
     @InjectRepository(RiskMatrixParticipant)
     private readonly participantRepository: Repository<RiskMatrixParticipant>,
     @InjectRepository(RiskMatrixReviewTrigger)
@@ -47,7 +48,7 @@ export class RiskMatrixAssuranceService {
     @InjectRepository(Employee)
     private readonly employeeRepository: Repository<Employee>,
     private readonly dataSource: DataSource,
-    private readonly storage: PrivateStoragePort,
+    private readonly evidenceService: EvidenceService,
     private readonly workflowService: RiskMatrixWorkflowService,
   ) {}
 
@@ -59,11 +60,10 @@ export class RiskMatrixAssuranceService {
           where: { companyId },
           order: { version: 'DESC' },
         }),
-        this.evidenceRepository.find({
-          where: { companyId },
-          relations: { uploader: true },
-          order: { createdAt: 'DESC' },
-        }),
+        this.evidenceService.listDomainEvidence(
+          companyId,
+          EvidenceTargetType.RISK_MATRIX_ARL,
+        ),
         this.participantRepository.find({
           where: { companyId },
           relations: { creator: true },
@@ -86,7 +86,9 @@ export class RiskMatrixAssuranceService {
 
     const currentVersion = matrix?.currentVersion ?? 1;
     const currentEvidence = evidence.find(
-      (item) => item.matrixVersion === currentVersion && item.isCurrent,
+      (item) =>
+        Number(item.metadata.matrix_version) === currentVersion &&
+        item.isCurrent,
     );
     const openTriggerCount = triggers.filter((item) => !item.resolvedAt).length;
     const review = evaluateMatrixReview({
@@ -101,7 +103,7 @@ export class RiskMatrixAssuranceService {
         currentVersion,
         evidence
           .filter((item) => item.isCurrent)
-          .map((item) => item.matrixVersion),
+          .map((item) => Number(item.metadata.matrix_version)),
       ),
       current_arl_evidence: currentEvidence
         ? this.toEvidenceView(currentEvidence)
@@ -147,56 +149,37 @@ export class RiskMatrixAssuranceService {
     file: UploadedRiskMatrixFile,
   ) {
     this.validateNotFuture(dto.visitDate, 'visit_date');
-    const stored = await this.storage.save({
-      tenantId: companyId,
-      extension: this.extensionFor(file.mimetype),
-      content: file.buffer,
-    });
-    try {
-      await this.dataSource.transaction(async (manager) => {
+    const target = {
+      type: EvidenceTargetType.RISK_MATRIX_ARL,
+      id: companyId,
+      contextKey: 'pending',
+    };
+    const documentMetadata: Record<string, unknown> = {};
+    await this.evidenceService.saveDomainEvidence({
+      companyId,
+      actorId: userId,
+      validityYear: Number(dto.visitDate.slice(0, 4)),
+      classification: 'arl_support',
+      sensitivity: EvidenceSensitivity.RESTRICTED,
+      target,
+      standardCodes: ['ART9-16'],
+      versionMetadata: {
+        visit_date: dto.visitDate,
+        notes: dto.notes?.trim() || null,
+      },
+      file,
+      withinTransaction: async (manager) => {
         const matrix = await this.workflowService.ensureMatrix(
           manager,
           companyId,
           userId,
         );
-        const repository = manager.getRepository(RiskMatrixArlEvidence);
-        const latest = await repository.findOne({
-          where: {
-            matrixId: matrix.id,
-            matrixVersion: matrix.currentVersion,
-          },
-          order: { fileVersion: 'DESC' },
-        });
-        await repository.update(
-          {
-            matrixId: matrix.id,
-            matrixVersion: matrix.currentVersion,
-            isCurrent: true,
-          },
-          { isCurrent: false },
-        );
-        await repository.save(
-          repository.create({
-            id: randomUUID(),
-            companyId,
-            matrixId: matrix.id,
-            matrixVersion: matrix.currentVersion,
-            originalName: file.originalname.slice(0, 255),
-            storageKey: stored.key,
-            mimeType: file.mimetype,
-            sizeBytes: file.size,
-            fileVersion: (latest?.fileVersion ?? 0) + 1,
-            isCurrent: true,
-            visitDate: dto.visitDate,
-            notes: dto.notes?.trim() || null,
-            uploadedBy: userId,
-          }),
-        );
-      });
-    } catch (error) {
-      await this.storage.remove(stored.key);
-      throw error;
-    }
+        target.id = matrix.id;
+        target.contextKey = String(matrix.currentVersion);
+        documentMetadata.matrix_version = matrix.currentVersion;
+      },
+      documentMetadata,
+    });
     return this.getOverview(companyId);
   }
 
@@ -263,12 +246,12 @@ export class RiskMatrixAssuranceService {
     return this.getOverview(companyId);
   }
 
-  async downloadEvidence(companyId: string, evidenceId: string) {
-    const evidence = await this.evidenceRepository.findOne({
-      where: { id: evidenceId, companyId },
-    });
-    if (!evidence) throw new NotFoundException();
-    return { evidence, content: await this.storage.read(evidence.storageKey) };
+  async downloadEvidence(
+    companyId: string,
+    actorId: string,
+    evidenceId: string,
+  ) {
+    return this.evidenceService.downloadVersion(companyId, actorId, evidenceId);
   }
 
   private async resolveParticipant(
@@ -313,19 +296,19 @@ export class RiskMatrixAssuranceService {
     return { employeeId: null, participantName };
   }
 
-  private toEvidenceView(evidence: RiskMatrixArlEvidence) {
+  private toEvidenceView(evidence: EvidenceVersionView) {
     return {
       id: evidence.id,
-      matrix_version: evidence.matrixVersion,
-      file_version: evidence.fileVersion,
+      matrix_version: Number(evidence.metadata.matrix_version),
+      file_version: evidence.version,
       is_current: evidence.isCurrent,
       original_name: evidence.originalName,
       mime_type: evidence.mimeType,
       size_bytes: evidence.sizeBytes,
-      visit_date: evidence.visitDate,
-      notes: evidence.notes,
-      uploaded_by_name: this.userName(evidence.uploader),
-      uploaded_at: evidence.createdAt,
+      visit_date: String(evidence.metadata.visit_date),
+      notes: (evidence.metadata.notes as string | null) ?? null,
+      uploaded_by_name: evidence.uploadedByName ?? '',
+      uploaded_at: evidence.uploadedAt,
     };
   }
 
@@ -335,12 +318,6 @@ export class RiskMatrixAssuranceService {
         { field, message: 'La fecha no puede estar en el futuro.' },
       ]);
     }
-  }
-
-  private extensionFor(mimeType: string): string {
-    if (mimeType === 'application/pdf') return 'pdf';
-    if (mimeType === 'image/png') return 'png';
-    return 'jpg';
   }
 
   private userName(user: User): string {

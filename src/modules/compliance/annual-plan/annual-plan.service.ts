@@ -3,6 +3,11 @@ import { NotFoundException } from '@common/exceptions/not-found.exception';
 import { ValidationException } from '@common/exceptions/validation.exception';
 import { Company } from '@modules/organization-structure/companies/companies.entity';
 import { Employee } from '@modules/organization-structure/employees/employee.entity';
+import { EvidenceService } from '@modules/evidence/evidence.service';
+import {
+  EvidenceSensitivity,
+  EvidenceTargetType,
+} from '@modules/evidence/types/evidence.types';
 import {
   ControlStatus,
   InterventionLevel,
@@ -14,7 +19,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { Between, DataSource, In, Repository } from 'typeorm';
 import { LegalRepresentative } from '../legal-representative/entities/legal-representative.entity';
-import { PrivateStoragePort } from '../storage/private-storage.port';
 import { SstTraining } from '../trainings/entities/sst-training.entity';
 import { TrainingStatus } from '../trainings/types/training.types';
 import {
@@ -24,7 +28,6 @@ import {
 } from './dtos/annual-plan.dto';
 import { AnnualPlanAcceptance } from './entities/annual-plan-acceptance.entity';
 import { AnnualPlanActivity } from './entities/annual-plan-activity.entity';
-import { AnnualPlanEvidence } from './entities/annual-plan-evidence.entity';
 import { AnnualPlan } from './entities/annual-plan.entity';
 import { evaluateAnnualPlan } from './services/annual-plan-evaluator';
 import { AnnualPlanSnapshotService } from './services/annual-plan-snapshot.service';
@@ -50,8 +53,6 @@ export class AnnualPlanService {
     private readonly planRepository: Repository<AnnualPlan>,
     @InjectRepository(AnnualPlanActivity)
     private readonly activityRepository: Repository<AnnualPlanActivity>,
-    @InjectRepository(AnnualPlanEvidence)
-    private readonly evidenceRepository: Repository<AnnualPlanEvidence>,
     @InjectRepository(AnnualPlanAcceptance)
     private readonly acceptanceRepository: Repository<AnnualPlanAcceptance>,
     @InjectRepository(Employee)
@@ -67,7 +68,7 @@ export class AnnualPlanService {
     @InjectRepository(Company)
     private readonly companyRepository: Repository<Company>,
     private readonly dataSource: DataSource,
-    private readonly storage: PrivateStoragePort,
+    private readonly evidenceService: EvidenceService,
     private readonly snapshotService: AnnualPlanSnapshotService,
   ) {}
 
@@ -78,7 +79,7 @@ export class AnnualPlanService {
         this.planRepository.findOne({
           where: { companyId, year },
           relations: {
-            activities: { evidence: true },
+            activities: true,
             acceptances: { acceptingUser: true },
           },
         }),
@@ -117,6 +118,7 @@ export class AnnualPlanService {
       ]);
 
     const activities = plan?.activities ?? [];
+    await this.attachEvidence(companyId, activities);
     const evaluation = evaluateAnnualPlan(activities);
     const incorporated = new Set(
       activities
@@ -361,13 +363,16 @@ export class AnnualPlanService {
       relations: { plan: true },
     });
     if (!activity || activity.plan.year !== year) throw new NotFoundException();
-    const stored = await this.storage.save({
-      tenantId: companyId,
-      extension: this.extensionFor(file.mimetype),
-      content: file.buffer,
-    });
-    try {
-      await this.dataSource.transaction(async (manager) => {
+    await this.evidenceService.saveDomainEvidence({
+      companyId,
+      actorId: userId,
+      validityYear: year,
+      classification: 'activity_support',
+      sensitivity: EvidenceSensitivity.INTERNAL,
+      target: { type: EvidenceTargetType.ANNUAL_PLAN_ACTIVITY, id: activityId },
+      standardCodes: ['ART9-08'],
+      file,
+      withinTransaction: async (manager) => {
         const plans = manager.getRepository(AnnualPlan);
         const plan = await plans.findOneOrFail({
           where: { id: activity.planId },
@@ -375,43 +380,17 @@ export class AnnualPlanService {
         });
         this.openRevision(plan, userId);
         await plans.save(plan);
-        const evidence = manager.getRepository(AnnualPlanEvidence);
-        const latest = await evidence.findOne({
-          where: { activityId, isCurrent: true },
-          order: { version: 'DESC' },
-        });
-        await evidence.update(
-          { activityId, isCurrent: true },
-          { isCurrent: false },
-        );
-        await evidence.save(
-          evidence.create({
-            id: randomUUID(),
-            companyId,
-            activityId,
-            originalName: file.originalname.slice(0, 255),
-            storageKey: stored.key,
-            mimeType: file.mimetype,
-            sizeBytes: file.size,
-            version: (latest?.version ?? 0) + 1,
-            isCurrent: true,
-            uploadedBy: userId,
-          }),
-        );
-      });
-    } catch (error) {
-      await this.storage.remove(stored.key);
-      throw error;
-    }
+      },
+    });
     return this.getOverview(companyId, userId, year);
   }
 
-  async downloadEvidence(companyId: string, evidenceId: string) {
-    const evidence = await this.evidenceRepository.findOne({
-      where: { id: evidenceId, companyId },
-    });
-    if (!evidence) throw new NotFoundException();
-    return { evidence, content: await this.storage.read(evidence.storageKey) };
+  async downloadEvidence(
+    companyId: string,
+    actorId: string,
+    evidenceId: string,
+  ) {
+    return this.evidenceService.downloadVersion(companyId, actorId, evidenceId);
   }
 
   async accept(companyId: string, userId: string, year: number) {
@@ -466,7 +445,7 @@ export class AnnualPlanService {
           .map((item) => ({
             original_name: item.originalName,
             version: item.version,
-            uploaded_at: item.createdAt,
+            uploaded_at: item.uploadedAt,
           })),
       })),
     };
@@ -504,12 +483,13 @@ export class AnnualPlanService {
     this.validateYear(year);
     const plan = await this.planRepository.findOne({
       where: { companyId, year },
-      relations: detailed ? { activities: { evidence: true } } : undefined,
+      relations: detailed ? { activities: true } : undefined,
     });
     if (!plan)
       throw new NotFoundException([
         { field: 'plan', message: 'Primero configura el plan anual.' },
       ]);
+    if (detailed) await this.attachEvidence(companyId, plan.activities);
     return plan;
   }
 
@@ -736,7 +716,7 @@ export class AnnualPlanService {
                   mime_type: evidence.mimeType,
                   size_bytes: evidence.sizeBytes,
                   version: evidence.version,
-                  uploaded_at: evidence.createdAt,
+                  uploaded_at: evidence.uploadedAt,
                 }
               : null,
           };
@@ -744,9 +724,19 @@ export class AnnualPlanService {
     };
   }
 
-  private extensionFor(mimeType: string): string {
-    if (mimeType === 'application/pdf') return 'pdf';
-    if (mimeType === 'image/png') return 'png';
-    return 'jpg';
+  private async attachEvidence(
+    companyId: string,
+    activities: AnnualPlanActivity[],
+  ): Promise<void> {
+    const evidence = await this.evidenceService.listDomainEvidence(
+      companyId,
+      EvidenceTargetType.ANNUAL_PLAN_ACTIVITY,
+      activities.map((activity) => activity.id),
+    );
+    for (const activity of activities) {
+      activity.evidence = evidence.filter(
+        (item) => item.targetId === activity.id,
+      );
+    }
   }
 }
