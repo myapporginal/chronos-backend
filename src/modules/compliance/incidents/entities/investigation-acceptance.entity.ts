@@ -22,7 +22,12 @@ export class InvestigationAcceptance extends BaseEntity {
   @Column({ name: 'role_title', length: 180 })
   roleTitle!: string;
 
-  @Column({ name: 'delegation_reference', length: 250, nullable: true })
+  @Column({
+    name: 'delegation_reference',
+    type: 'varchar',
+    length: 250,
+    nullable: true,
+  })
   delegationReference!: string | null;
 
   @Column({ name: 'accepted_by', type: 'uuid', nullable: true })
@@ -37,7 +42,13 @@ export class InvestigationAcceptance extends BaseEntity {
   @Column({ name: 'declaration_text', type: 'text' })
   declarationText!: string;
 
-  @Column({ name: 'token_hash', length: 64, nullable: true, unique: true })
+  @Column({
+    name: 'token_hash',
+    type: 'varchar',
+    length: 64,
+    nullable: true,
+    unique: true,
+  })
   tokenHash!: string | null;
 
   @Column({ name: 'token_expires_at', type: 'timestamptz', nullable: true })
