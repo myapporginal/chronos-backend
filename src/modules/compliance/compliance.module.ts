@@ -102,6 +102,12 @@ import {
 } from './workplace-coexistence/coexistence.controller';
 import { CoexistenceService } from './workplace-coexistence/coexistence.service';
 import { CoexistenceVotingTokenService } from './workplace-coexistence/coexistence-voting-token.service';
+import { ResourceAllocationApproval } from './resource-allocation/entities/resource-allocation-approval.entity';
+import { ResourceAllocationItem } from './resource-allocation/entities/resource-allocation-item.entity';
+import { ResourceAllocation } from './resource-allocation/entities/resource-allocation.entity';
+import { ResourceAllocationController } from './resource-allocation/resource-allocation.controller';
+import { ResourceAllocationService } from './resource-allocation/resource-allocation.service';
+import { ResourceAllocationSnapshotService } from './resource-allocation/services/resource-allocation-snapshot.service';
 
 @Module({
   imports: [
@@ -159,6 +165,9 @@ import { CoexistenceVotingTokenService } from './workplace-coexistence/coexisten
       CoexistenceCommitment,
       CoexistenceTraining,
       CoexistenceAggregateReport,
+      ResourceAllocation,
+      ResourceAllocationItem,
+      ResourceAllocationApproval,
     ]),
     CompaniesModule,
     ComplianceCyclesModule,
@@ -180,6 +189,7 @@ import { CoexistenceVotingTokenService } from './workplace-coexistence/coexisten
     PublicCopasstElectionController,
     CoexistenceController,
     PublicCoexistenceElectionController,
+    ResourceAllocationController,
   ],
   providers: [
     ResponsibleSstService,
@@ -205,6 +215,8 @@ import { CoexistenceVotingTokenService } from './workplace-coexistence/coexisten
     CopasstVotingTokenService,
     CoexistenceService,
     CoexistenceVotingTokenService,
+    ResourceAllocationService,
+    ResourceAllocationSnapshotService,
   ],
 })
 export class ComplianceModule {}
