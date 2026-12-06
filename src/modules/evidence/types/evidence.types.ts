@@ -17,6 +17,8 @@ export enum EvidenceTargetType {
   COPASST_PERIOD = 'copasst_period',
   COPASST_COMMITMENT = 'copasst_commitment',
   COEXISTENCE_PERIOD = 'coexistence_period',
+  SST_POLICY_VERSION = 'sst_policy_version',
+  SST_POLICY_DISSEMINATION = 'sst_policy_dissemination',
 }
 
 export interface EvidenceFile {

@@ -108,6 +108,13 @@ import { ResourceAllocation } from './resource-allocation/entities/resource-allo
 import { ResourceAllocationController } from './resource-allocation/resource-allocation.controller';
 import { ResourceAllocationService } from './resource-allocation/resource-allocation.service';
 import { ResourceAllocationSnapshotService } from './resource-allocation/services/resource-allocation-snapshot.service';
+import { SstPolicyDissemination } from './sst-policy/entities/sst-policy-dissemination.entity';
+import { SstPolicyPublicationAcceptance } from './sst-policy/entities/sst-policy-publication-acceptance.entity';
+import { SstPolicyReview } from './sst-policy/entities/sst-policy-review.entity';
+import { SstPolicyVersion } from './sst-policy/entities/sst-policy-version.entity';
+import { SstPolicyController } from './sst-policy/sst-policy.controller';
+import { SstPolicyService } from './sst-policy/sst-policy.service';
+import { SstPolicySnapshotService } from './sst-policy/services/sst-policy-snapshot.service';
 
 @Module({
   imports: [
@@ -168,6 +175,10 @@ import { ResourceAllocationSnapshotService } from './resource-allocation/service
       ResourceAllocation,
       ResourceAllocationItem,
       ResourceAllocationApproval,
+      SstPolicyVersion,
+      SstPolicyPublicationAcceptance,
+      SstPolicyDissemination,
+      SstPolicyReview,
     ]),
     CompaniesModule,
     ComplianceCyclesModule,
@@ -190,6 +201,7 @@ import { ResourceAllocationSnapshotService } from './resource-allocation/service
     CoexistenceController,
     PublicCoexistenceElectionController,
     ResourceAllocationController,
+    SstPolicyController,
   ],
   providers: [
     ResponsibleSstService,
@@ -217,6 +229,8 @@ import { ResourceAllocationSnapshotService } from './resource-allocation/service
     CoexistenceVotingTokenService,
     ResourceAllocationService,
     ResourceAllocationSnapshotService,
+    SstPolicyService,
+    SstPolicySnapshotService,
   ],
 })
 export class ComplianceModule {}

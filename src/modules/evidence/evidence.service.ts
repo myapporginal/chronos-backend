@@ -39,6 +39,11 @@ export interface SaveDomainEvidenceInput {
   documentMetadata?: Record<string, unknown>;
   versionMetadata?: Record<string, unknown>;
   withinTransaction?: (manager: EntityManager) => Promise<void>;
+  afterVersionSaved?: (
+    manager: EntityManager,
+    documentId: string,
+    versionId: string,
+  ) => Promise<void>;
   file: EvidenceFile;
 }
 
@@ -156,6 +161,7 @@ export class EvidenceService {
         document.currentContentHash = contentHash;
         document.updatedBy = input.actorId;
         await documents.save(document);
+        await input.afterVersionSaved?.(manager, document.id, version.id);
         await audits.save(
           audits.create({
             id: randomUUID(),
