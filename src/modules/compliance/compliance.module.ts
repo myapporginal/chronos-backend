@@ -119,6 +119,16 @@ import { ArchiveDocumentRecord } from './documentary-archive/entities/archive-do
 import { ArchiveRetentionPolicyVersion } from './documentary-archive/entities/archive-retention-policy-version.entity';
 import { DocumentaryArchiveController } from './documentary-archive/documentary-archive.controller';
 import { DocumentaryArchiveService } from './documentary-archive/documentary-archive.service';
+import { ManagementReviewAcceptance } from './management-review/entities/management-review-acceptance.entity';
+import { ManagementReviewAuthority } from './management-review/entities/management-review-authority.entity';
+import { ManagementReviewCommunication } from './management-review/entities/management-review-communication.entity';
+import { ManagementReviewDecision } from './management-review/entities/management-review-decision.entity';
+import { ManagementReviewTopic } from './management-review/entities/management-review-topic.entity';
+import { ManagementReview } from './management-review/entities/management-review.entity';
+import { ManagementReviewController } from './management-review/management-review.controller';
+import { ManagementReviewService } from './management-review/management-review.service';
+import { ManagementReviewSnapshotService } from './management-review/services/management-review-snapshot.service';
+import { ManagementReviewSourceService } from './management-review/services/management-review-source.service';
 
 @Module({
   imports: [
@@ -185,6 +195,12 @@ import { DocumentaryArchiveService } from './documentary-archive/documentary-arc
       SstPolicyReview,
       ArchiveRetentionPolicyVersion,
       ArchiveDocumentRecord,
+      ManagementReview,
+      ManagementReviewTopic,
+      ManagementReviewDecision,
+      ManagementReviewAuthority,
+      ManagementReviewAcceptance,
+      ManagementReviewCommunication,
     ]),
     CompaniesModule,
     ComplianceCyclesModule,
@@ -209,6 +225,7 @@ import { DocumentaryArchiveService } from './documentary-archive/documentary-arc
     ResourceAllocationController,
     SstPolicyController,
     DocumentaryArchiveController,
+    ManagementReviewController,
   ],
   providers: [
     ResponsibleSstService,
@@ -239,6 +256,9 @@ import { DocumentaryArchiveService } from './documentary-archive/documentary-arc
     SstPolicyService,
     SstPolicySnapshotService,
     DocumentaryArchiveService,
+    ManagementReviewService,
+    ManagementReviewSnapshotService,
+    ManagementReviewSourceService,
   ],
 })
 export class ComplianceModule {}

@@ -16,6 +16,7 @@ export enum PlanActivitySource {
   PRIORITY_RISK = 'priority_risk',
   CONTROL_MEASURE = 'control_measure',
   INVESTIGATION_ACTION = 'investigation_action',
+  MANAGEMENT_REVIEW_DECISION = 'management_review_decision',
 }
 
 export const ANNUAL_PLAN_DECLARATION_VERSION = 'annual-plan-v1';
