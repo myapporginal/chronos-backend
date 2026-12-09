@@ -115,6 +115,10 @@ import { SstPolicyVersion } from './sst-policy/entities/sst-policy-version.entit
 import { SstPolicyController } from './sst-policy/sst-policy.controller';
 import { SstPolicyService } from './sst-policy/sst-policy.service';
 import { SstPolicySnapshotService } from './sst-policy/services/sst-policy-snapshot.service';
+import { ArchiveDocumentRecord } from './documentary-archive/entities/archive-document-record.entity';
+import { ArchiveRetentionPolicyVersion } from './documentary-archive/entities/archive-retention-policy-version.entity';
+import { DocumentaryArchiveController } from './documentary-archive/documentary-archive.controller';
+import { DocumentaryArchiveService } from './documentary-archive/documentary-archive.service';
 
 @Module({
   imports: [
@@ -179,6 +183,8 @@ import { SstPolicySnapshotService } from './sst-policy/services/sst-policy-snaps
       SstPolicyPublicationAcceptance,
       SstPolicyDissemination,
       SstPolicyReview,
+      ArchiveRetentionPolicyVersion,
+      ArchiveDocumentRecord,
     ]),
     CompaniesModule,
     ComplianceCyclesModule,
@@ -202,6 +208,7 @@ import { SstPolicySnapshotService } from './sst-policy/services/sst-policy-snaps
     PublicCoexistenceElectionController,
     ResourceAllocationController,
     SstPolicyController,
+    DocumentaryArchiveController,
   ],
   providers: [
     ResponsibleSstService,
@@ -231,6 +238,7 @@ import { SstPolicySnapshotService } from './sst-policy/services/sst-policy-snaps
     ResourceAllocationSnapshotService,
     SstPolicyService,
     SstPolicySnapshotService,
+    DocumentaryArchiveService,
   ],
 })
 export class ComplianceModule {}
