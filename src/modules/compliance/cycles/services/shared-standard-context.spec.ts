@@ -14,6 +14,8 @@ describe('shared standard context', () => {
     [SharedComplianceDomain.ANNUAL_PLAN, 9, ['ART9-08']],
     [SharedComplianceDomain.MEDICAL_EVALUATIONS, 3, ['ART3-05']],
     [SharedComplianceDomain.MEDICAL_EVALUATIONS, 9, ['ART9-12']],
+    [SharedComplianceDomain.MEDICAL_RESTRICTIONS, 3, ['ART3-05']],
+    [SharedComplianceDomain.MEDICAL_RESTRICTIONS, 9, ['ART9-13']],
     [SharedComplianceDomain.RISK_MATRIX, 3, ['ART3-06']],
     [SharedComplianceDomain.RISK_MATRIX, 9, ['ART9-16']],
     [SharedComplianceDomain.CONTROL_MEASURES, 3, ['ART3-07']],

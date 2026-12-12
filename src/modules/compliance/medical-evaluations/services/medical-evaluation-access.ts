@@ -6,7 +6,12 @@ export enum MedicalEvaluationAccessLevel {
 export function resolveMedicalEvaluationAccess(
   scopes: string[],
 ): MedicalEvaluationAccessLevel {
-  return scopes.includes('save:compliance:own-company')
+  return scopes.some((scope) =>
+    [
+      'view:medical-records:own-company',
+      'save:medical-records:own-company',
+    ].includes(scope),
+  )
     ? MedicalEvaluationAccessLevel.INDIVIDUAL
     : MedicalEvaluationAccessLevel.AGGREGATE;
 }

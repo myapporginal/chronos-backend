@@ -9,6 +9,7 @@ export enum EvidenceTargetType {
   SOCIAL_SECURITY_PAYROLL = 'social_security_payroll',
   ANNUAL_PLAN_ACTIVITY = 'annual_plan_activity',
   MEDICAL_EVALUATION = 'medical_evaluation',
+  MEDICAL_RESTRICTION = 'medical_restriction',
   RISK_MATRIX_ARL = 'risk_matrix_arl',
   CONTROL_MEASURE = 'control_measure',
   STANDARD = 'standard',

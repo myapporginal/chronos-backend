@@ -135,6 +135,10 @@ import { HealthDiagnosisService } from './health-diagnosis/health-diagnosis.serv
 import { OccupationalMedicineActivity } from './occupational-medicine/entities/occupational-medicine-activity.entity';
 import { OccupationalMedicineController } from './occupational-medicine/occupational-medicine.controller';
 import { OccupationalMedicineService } from './occupational-medicine/occupational-medicine.service';
+import { MedicalRestriction } from './medical-restrictions/entities/medical-restriction.entity';
+import { MedicalRestrictionRevision } from './medical-restrictions/entities/medical-restriction-revision.entity';
+import { MedicalRestrictionController } from './medical-restrictions/medical-restriction.controller';
+import { MedicalRestrictionService } from './medical-restrictions/medical-restriction.service';
 
 @Module({
   imports: [
@@ -209,6 +213,8 @@ import { OccupationalMedicineService } from './occupational-medicine/occupationa
       ManagementReviewCommunication,
       HealthDiagnosis,
       OccupationalMedicineActivity,
+      MedicalRestriction,
+      MedicalRestrictionRevision,
     ]),
     CompaniesModule,
     ComplianceCyclesModule,
@@ -236,6 +242,7 @@ import { OccupationalMedicineService } from './occupational-medicine/occupationa
     ManagementReviewController,
     HealthDiagnosisController,
     OccupationalMedicineController,
+    MedicalRestrictionController,
   ],
   providers: [
     ResponsibleSstService,
@@ -271,6 +278,7 @@ import { OccupationalMedicineService } from './occupational-medicine/occupationa
     ManagementReviewSourceService,
     HealthDiagnosisService,
     OccupationalMedicineService,
+    MedicalRestrictionService,
   ],
 })
 export class ComplianceModule {}

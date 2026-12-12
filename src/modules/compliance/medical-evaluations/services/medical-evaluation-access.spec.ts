@@ -54,9 +54,15 @@ describe('resolveMedicalEvaluationAccess', () => {
     ).toBe(MedicalEvaluationAccessLevel.AGGREGATE);
   });
 
-  it('grants individual access only to compliance managers', () => {
+  it('does not grant individual access through the general compliance permission', () => {
     expect(
       resolveMedicalEvaluationAccess(['save:compliance:own-company']),
+    ).toBe(MedicalEvaluationAccessLevel.AGGREGATE);
+  });
+
+  it('grants individual access only through the dedicated medical permission', () => {
+    expect(
+      resolveMedicalEvaluationAccess(['view:medical-records:own-company']),
     ).toBe(MedicalEvaluationAccessLevel.INDIVIDUAL);
   });
 });

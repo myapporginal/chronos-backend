@@ -63,12 +63,16 @@ export class MedicalEvaluationController {
     const accessLevel = resolveMedicalEvaluationAccess(req.user.scopes);
     return {
       detail: 'Seguimiento de evaluaciones médicas obtenido correctamente.',
-      data: await this.service.getOverview(req.tenantId, accessLevel),
+      data: await this.service.getOverview(
+        req.tenantId,
+        accessLevel,
+        req.user.sub,
+      ),
     };
   }
 
   @Put(':evaluationId')
-  @RequirePermissions('save:compliance:own-company')
+  @RequirePermissions('save:medical-records:own-company')
   @ApiOperation({
     summary: 'Crear o actualizar un concepto médico ocupacional',
   })
@@ -93,7 +97,7 @@ export class MedicalEvaluationController {
 
   @Post(':evaluationId/evidence')
   @HttpCode(HttpStatus.OK)
-  @RequirePermissions('save:compliance:own-company')
+  @RequirePermissions('save:medical-records:own-company')
   @UseInterceptors(
     FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }),
   )
@@ -129,7 +133,7 @@ export class MedicalEvaluationController {
   }
 
   @Get(':evaluationId/history')
-  @RequirePermissions('save:compliance:own-company')
+  @RequirePermissions('view:medical-records:own-company')
   @ApiOperation({
     summary: 'Consultar el historial privado de cambios del concepto',
   })
@@ -142,12 +146,16 @@ export class MedicalEvaluationController {
     if (!req.tenantId) throw new UnauthorizedException();
     return {
       detail: 'Historial del concepto obtenido correctamente.',
-      data: await this.service.getHistory(req.tenantId, evaluationId),
+      data: await this.service.getHistory(
+        req.tenantId,
+        req.user.sub,
+        evaluationId,
+      ),
     };
   }
 
   @Get('evidence/:evidenceId/download')
-  @RequirePermissions('save:compliance:own-company')
+  @RequirePermissions('view:medical-records:own-company')
   @ApiProduces('application/pdf', 'image/jpeg', 'image/png')
   @ApiOperation({ summary: 'Descargar el concepto médico privado' })
   async downloadEvidence(

@@ -4,6 +4,7 @@ export enum SharedComplianceDomain {
   TRAINING = 'training',
   ANNUAL_PLAN = 'annual_plan',
   MEDICAL_EVALUATIONS = 'medical_evaluations',
+  MEDICAL_RESTRICTIONS = 'medical_restrictions',
   RISK_MATRIX = 'risk_matrix',
   CONTROL_MEASURES = 'control_measures',
 }
@@ -37,6 +38,10 @@ const STANDARD_CODES: Record<
   [SharedComplianceDomain.MEDICAL_EVALUATIONS]: {
     3: ['ART3-05'],
     9: ['ART9-12'],
+  },
+  [SharedComplianceDomain.MEDICAL_RESTRICTIONS]: {
+    3: ['ART3-05'],
+    9: ['ART9-13'],
   },
   [SharedComplianceDomain.RISK_MATRIX]: {
     3: ['ART3-06'],

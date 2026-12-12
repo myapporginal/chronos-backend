@@ -2,6 +2,7 @@ import { NotFoundException } from '@common/exceptions/not-found.exception';
 import { ValidationException } from '@common/exceptions/validation.exception';
 import { Employee } from '@modules/organization-structure/employees/employee.entity';
 import { EvidenceService } from '@modules/evidence/evidence.service';
+import { AuditEvent } from '@modules/evidence/entities/audit-event.entity';
 import {
   EvidenceSensitivity,
   EvidenceTargetType,
@@ -42,6 +43,8 @@ export class MedicalEvaluationService {
     private readonly revisionRepository: Repository<MedicalEvaluationRevision>,
     @InjectRepository(Employee)
     private readonly employeeRepository: Repository<Employee>,
+    @InjectRepository(AuditEvent)
+    private readonly auditRepository: Repository<AuditEvent>,
     private readonly dataSource: DataSource,
     private readonly evidenceService: EvidenceService,
     private readonly standardContext: SharedStandardContextService,
@@ -50,6 +53,7 @@ export class MedicalEvaluationService {
   async getOverview(
     companyId: string,
     accessLevel: MedicalEvaluationAccessLevel,
+    actorId?: string,
   ) {
     const [workers, evaluations, context] = await Promise.all([
       this.employeeRepository
@@ -70,11 +74,14 @@ export class MedicalEvaluationService {
         SharedComplianceDomain.MEDICAL_EVALUATIONS,
       ),
     ]);
-    const evidence = await this.evidenceService.listDomainEvidence(
-      companyId,
-      EvidenceTargetType.MEDICAL_EVALUATION,
-      evaluations.map((record) => record.id),
-    );
+    const evidence =
+      accessLevel === MedicalEvaluationAccessLevel.INDIVIDUAL
+        ? await this.evidenceService.listDomainEvidence(
+            companyId,
+            EvidenceTargetType.MEDICAL_EVALUATION,
+            evaluations.map((record) => record.id),
+          )
+        : [];
     for (const record of evaluations) {
       record.evidence = evidence.filter((item) => item.targetId === record.id);
     }
@@ -140,6 +147,25 @@ export class MedicalEvaluationService {
       },
       accessLevel,
     );
+    if (
+      actorId &&
+      accessLevel === MedicalEvaluationAccessLevel.INDIVIDUAL &&
+      evaluations.length
+    ) {
+      await this.auditRepository.save(
+        evaluations.map((record) =>
+          this.auditRepository.create({
+            id: randomUUID(),
+            companyId,
+            actorId,
+            action: 'medical_evaluation.viewed',
+            entityType: 'medical_evaluation',
+            entityId: record.id,
+            safeSummary: { access_level: accessLevel },
+          }),
+        ),
+      );
+    }
     return {
       ...overview,
       privacy_notice: MEDICAL_EVALUATION_PRIVACY_NOTICE,
@@ -223,7 +249,11 @@ export class MedicalEvaluationService {
         }),
       );
     });
-    return this.getOverview(companyId, MedicalEvaluationAccessLevel.INDIVIDUAL);
+    return this.getOverview(
+      companyId,
+      MedicalEvaluationAccessLevel.INDIVIDUAL,
+      userId,
+    );
   }
 
   async uploadEvidence(
@@ -248,7 +278,11 @@ export class MedicalEvaluationService {
       standardCodes: context.standardCodes,
       file,
     });
-    return this.getOverview(companyId, MedicalEvaluationAccessLevel.INDIVIDUAL);
+    return this.getOverview(
+      companyId,
+      MedicalEvaluationAccessLevel.INDIVIDUAL,
+      userId,
+    );
   }
 
   async downloadEvidence(
@@ -259,13 +293,24 @@ export class MedicalEvaluationService {
     return this.evidenceService.downloadVersion(companyId, actorId, evidenceId);
   }
 
-  async getHistory(companyId: string, evaluationId: string) {
+  async getHistory(companyId: string, actorId: string, evaluationId: string) {
     await this.requireEvaluation(companyId, evaluationId);
     const revisions = await this.revisionRepository.find({
       where: { companyId, evaluationId },
       relations: { changedByUser: true },
       order: { version: 'DESC' },
     });
+    await this.auditRepository.save(
+      this.auditRepository.create({
+        id: randomUUID(),
+        companyId,
+        actorId,
+        action: 'medical_evaluation.history_viewed',
+        entityType: 'medical_evaluation',
+        entityId: evaluationId,
+        safeSummary: { revision_count: revisions.length },
+      }),
+    );
     return revisions.map((revision) => ({
       version: revision.version,
       snapshot: revision.snapshot,
