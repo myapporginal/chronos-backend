@@ -132,6 +132,9 @@ import { ManagementReviewSourceService } from './management-review/services/mana
 import { HealthDiagnosis } from './health-diagnosis/entities/health-diagnosis.entity';
 import { HealthDiagnosisController } from './health-diagnosis/health-diagnosis.controller';
 import { HealthDiagnosisService } from './health-diagnosis/health-diagnosis.service';
+import { OccupationalMedicineActivity } from './occupational-medicine/entities/occupational-medicine-activity.entity';
+import { OccupationalMedicineController } from './occupational-medicine/occupational-medicine.controller';
+import { OccupationalMedicineService } from './occupational-medicine/occupational-medicine.service';
 
 @Module({
   imports: [
@@ -205,6 +208,7 @@ import { HealthDiagnosisService } from './health-diagnosis/health-diagnosis.serv
       ManagementReviewAcceptance,
       ManagementReviewCommunication,
       HealthDiagnosis,
+      OccupationalMedicineActivity,
     ]),
     CompaniesModule,
     ComplianceCyclesModule,
@@ -231,6 +235,7 @@ import { HealthDiagnosisService } from './health-diagnosis/health-diagnosis.serv
     DocumentaryArchiveController,
     ManagementReviewController,
     HealthDiagnosisController,
+    OccupationalMedicineController,
   ],
   providers: [
     ResponsibleSstService,
@@ -265,6 +270,7 @@ import { HealthDiagnosisService } from './health-diagnosis/health-diagnosis.serv
     ManagementReviewSnapshotService,
     ManagementReviewSourceService,
     HealthDiagnosisService,
+    OccupationalMedicineService,
   ],
 })
 export class ComplianceModule {}
