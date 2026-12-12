@@ -15,6 +15,7 @@ import {
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { WorkerType } from '../employee-affiliation';
+import { EmployeeEducationLevel, ReportedSex } from '../employee-demographics';
 
 export class CreateOrUpdateEmployeeDto {
   @ApiProperty({ format: 'uuid' })
@@ -107,6 +108,24 @@ export class CreateOrUpdateEmployeeDto {
     },
   )
   exitDate?: string | null;
+
+  @ApiPropertyOptional({ type: String, format: 'date', nullable: true })
+  @IsOptional()
+  @Expose({ name: 'birth_date' })
+  @IsDateString({}, { message: 'La fecha de nacimiento debe ser válida' })
+  birthDate?: string | null;
+
+  @ApiPropertyOptional({ enum: ReportedSex, nullable: true })
+  @IsOptional()
+  @Expose({ name: 'reported_sex' })
+  @IsEnum(ReportedSex, { message: 'El sexo reportado no es válido' })
+  reportedSex?: ReportedSex | null;
+
+  @ApiPropertyOptional({ enum: EmployeeEducationLevel, nullable: true })
+  @IsOptional()
+  @Expose({ name: 'education_level' })
+  @IsEnum(EmployeeEducationLevel, { message: 'La escolaridad no es válida' })
+  educationLevel?: EmployeeEducationLevel | null;
 
   @ApiPropertyOptional({ example: 'SURA', nullable: true })
   @IsOptional()

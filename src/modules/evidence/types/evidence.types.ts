@@ -19,6 +19,7 @@ export enum EvidenceTargetType {
   COEXISTENCE_PERIOD = 'coexistence_period',
   SST_POLICY_VERSION = 'sst_policy_version',
   SST_POLICY_DISSEMINATION = 'sst_policy_dissemination',
+  HEALTH_DIAGNOSIS_REPORT = 'health_diagnosis_report',
 }
 
 export interface EvidenceFile {

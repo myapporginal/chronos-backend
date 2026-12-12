@@ -129,6 +129,9 @@ import { ManagementReviewController } from './management-review/management-revie
 import { ManagementReviewService } from './management-review/management-review.service';
 import { ManagementReviewSnapshotService } from './management-review/services/management-review-snapshot.service';
 import { ManagementReviewSourceService } from './management-review/services/management-review-source.service';
+import { HealthDiagnosis } from './health-diagnosis/entities/health-diagnosis.entity';
+import { HealthDiagnosisController } from './health-diagnosis/health-diagnosis.controller';
+import { HealthDiagnosisService } from './health-diagnosis/health-diagnosis.service';
 
 @Module({
   imports: [
@@ -201,6 +204,7 @@ import { ManagementReviewSourceService } from './management-review/services/mana
       ManagementReviewAuthority,
       ManagementReviewAcceptance,
       ManagementReviewCommunication,
+      HealthDiagnosis,
     ]),
     CompaniesModule,
     ComplianceCyclesModule,
@@ -226,6 +230,7 @@ import { ManagementReviewSourceService } from './management-review/services/mana
     SstPolicyController,
     DocumentaryArchiveController,
     ManagementReviewController,
+    HealthDiagnosisController,
   ],
   providers: [
     ResponsibleSstService,
@@ -259,6 +264,7 @@ import { ManagementReviewSourceService } from './management-review/services/mana
     ManagementReviewService,
     ManagementReviewSnapshotService,
     ManagementReviewSourceService,
+    HealthDiagnosisService,
   ],
 })
 export class ComplianceModule {}

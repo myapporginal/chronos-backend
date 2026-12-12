@@ -10,6 +10,7 @@ import {
   evaluateAffiliation,
   WorkerType,
 } from './employee-affiliation';
+import { EmployeeEducationLevel, ReportedSex } from './employee-demographics';
 
 @Entity('employees')
 export class Employee extends BaseEntity {
@@ -59,6 +60,28 @@ export class Employee extends BaseEntity {
   @Column({ name: 'exit_date', type: 'date', nullable: true })
   @Expose({ name: 'exit_date' })
   exitDate!: string | null;
+
+  @Column({ name: 'birth_date', type: 'date', nullable: true })
+  @Expose({ name: 'birth_date' })
+  birthDate!: string | null;
+
+  @Column({
+    name: 'reported_sex',
+    type: 'enum',
+    enum: ReportedSex,
+    nullable: true,
+  })
+  @Expose({ name: 'reported_sex' })
+  reportedSex!: ReportedSex | null;
+
+  @Column({
+    name: 'education_level',
+    type: 'enum',
+    enum: EmployeeEducationLevel,
+    nullable: true,
+  })
+  @Expose({ name: 'education_level' })
+  educationLevel!: EmployeeEducationLevel | null;
 
   @Column({ name: 'eps_name', type: 'varchar', length: 120, nullable: true })
   @Expose({ name: 'eps_name' })

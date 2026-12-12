@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { DocumentType } from '@modules/access-control/common/utils/enums';
 import { AffiliationStatus, WorkerType } from '../employee-affiliation';
+import { EmployeeEducationLevel, ReportedSex } from '../employee-demographics';
 
 class WorkerReferenceDto {
   @ApiProperty({ format: 'uuid' })
@@ -46,6 +47,15 @@ export class EmployeeResponseDto {
 
   @ApiPropertyOptional({ nullable: true, type: String, format: 'date' })
   exit_date!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, type: String, format: 'date' })
+  birth_date!: string | null;
+
+  @ApiPropertyOptional({ enum: ReportedSex, nullable: true })
+  reported_sex!: ReportedSex | null;
+
+  @ApiPropertyOptional({ enum: EmployeeEducationLevel, nullable: true })
+  education_level!: EmployeeEducationLevel | null;
 
   @ApiPropertyOptional({ nullable: true, type: String, example: 'SURA' })
   eps_name!: string | null;
