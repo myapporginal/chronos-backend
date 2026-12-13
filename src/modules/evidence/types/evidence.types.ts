@@ -22,6 +22,7 @@ export enum EvidenceTargetType {
   SST_POLICY_DISSEMINATION = 'sst_policy_dissemination',
   HEALTH_DIAGNOSIS_REPORT = 'health_diagnosis_report',
   OCCUPATIONAL_MEDICINE_ACTIVITY = 'occupational_medicine_activity',
+  MAINTENANCE_EXECUTION = 'maintenance_execution',
 }
 
 export interface EvidenceFile {

@@ -139,6 +139,12 @@ import { MedicalRestriction } from './medical-restrictions/entities/medical-rest
 import { MedicalRestrictionRevision } from './medical-restrictions/entities/medical-restriction-revision.entity';
 import { MedicalRestrictionController } from './medical-restrictions/medical-restriction.controller';
 import { MedicalRestrictionService } from './medical-restrictions/medical-restriction.service';
+import { MaintenanceAsset } from './maintenance/entities/maintenance-asset.entity';
+import { MaintenanceExecution } from './maintenance/entities/maintenance-execution.entity';
+import { MaintenancePlanRevision } from './maintenance/entities/maintenance-plan-revision.entity';
+import { MaintenancePlan } from './maintenance/entities/maintenance-plan.entity';
+import { MaintenanceController } from './maintenance/maintenance.controller';
+import { MaintenanceService } from './maintenance/maintenance.service';
 
 @Module({
   imports: [
@@ -215,6 +221,10 @@ import { MedicalRestrictionService } from './medical-restrictions/medical-restri
       OccupationalMedicineActivity,
       MedicalRestriction,
       MedicalRestrictionRevision,
+      MaintenanceAsset,
+      MaintenancePlan,
+      MaintenancePlanRevision,
+      MaintenanceExecution,
     ]),
     CompaniesModule,
     ComplianceCyclesModule,
@@ -243,6 +253,7 @@ import { MedicalRestrictionService } from './medical-restrictions/medical-restri
     HealthDiagnosisController,
     OccupationalMedicineController,
     MedicalRestrictionController,
+    MaintenanceController,
   ],
   providers: [
     ResponsibleSstService,
@@ -279,6 +290,7 @@ import { MedicalRestrictionService } from './medical-restrictions/medical-restri
     HealthDiagnosisService,
     OccupationalMedicineService,
     MedicalRestrictionService,
+    MaintenanceService,
   ],
 })
 export class ComplianceModule {}
