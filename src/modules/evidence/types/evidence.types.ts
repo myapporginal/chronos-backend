@@ -24,6 +24,8 @@ export enum EvidenceTargetType {
   OCCUPATIONAL_MEDICINE_ACTIVITY = 'occupational_medicine_activity',
   MAINTENANCE_EXECUTION = 'maintenance_execution',
   PPE_DELIVERY = 'ppe_delivery',
+  EMERGENCY_PLAN_VERSION = 'emergency_plan_version',
+  EMERGENCY_PLAN_DISSEMINATION = 'emergency_plan_dissemination',
 }
 
 export interface EvidenceFile {

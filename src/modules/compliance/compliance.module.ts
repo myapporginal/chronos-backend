@@ -153,6 +153,11 @@ import { PpeMatrixRevision } from './ppe/entities/ppe-matrix-revision.entity';
 import { PpeReplacement } from './ppe/entities/ppe-replacement.entity';
 import { PpeController } from './ppe/ppe.controller';
 import { PpeService } from './ppe/ppe.service';
+import { EmergencyPlanDissemination } from './emergency-plan/entities/emergency-plan-dissemination.entity';
+import { EmergencyPlanReview } from './emergency-plan/entities/emergency-plan-review.entity';
+import { EmergencyPlanVersion } from './emergency-plan/entities/emergency-plan-version.entity';
+import { EmergencyPlanController } from './emergency-plan/emergency-plan.controller';
+import { EmergencyPlanService } from './emergency-plan/emergency-plan.service';
 
 @Module({
   imports: [
@@ -239,6 +244,9 @@ import { PpeService } from './ppe/ppe.service';
       PpeDelivery,
       PpeDeliveryItem,
       PpeReplacement,
+      EmergencyPlanVersion,
+      EmergencyPlanDissemination,
+      EmergencyPlanReview,
     ]),
     CompaniesModule,
     ComplianceCyclesModule,
@@ -269,6 +277,7 @@ import { PpeService } from './ppe/ppe.service';
     MedicalRestrictionController,
     MaintenanceController,
     PpeController,
+    EmergencyPlanController,
   ],
   providers: [
     ResponsibleSstService,
@@ -307,6 +316,7 @@ import { PpeService } from './ppe/ppe.service';
     MedicalRestrictionService,
     MaintenanceService,
     PpeService,
+    EmergencyPlanService,
   ],
 })
 export class ComplianceModule {}
