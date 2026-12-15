@@ -23,6 +23,7 @@ export enum EvidenceTargetType {
   HEALTH_DIAGNOSIS_REPORT = 'health_diagnosis_report',
   OCCUPATIONAL_MEDICINE_ACTIVITY = 'occupational_medicine_activity',
   MAINTENANCE_EXECUTION = 'maintenance_execution',
+  PPE_DELIVERY = 'ppe_delivery',
 }
 
 export interface EvidenceFile {

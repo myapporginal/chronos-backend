@@ -145,6 +145,14 @@ import { MaintenancePlanRevision } from './maintenance/entities/maintenance-plan
 import { MaintenancePlan } from './maintenance/entities/maintenance-plan.entity';
 import { MaintenanceController } from './maintenance/maintenance.controller';
 import { MaintenanceService } from './maintenance/maintenance.service';
+import { PpeDeliveryItem } from './ppe/entities/ppe-delivery-item.entity';
+import { PpeDelivery } from './ppe/entities/ppe-delivery.entity';
+import { PpeItem } from './ppe/entities/ppe-item.entity';
+import { PpeMatrixEntry } from './ppe/entities/ppe-matrix-entry.entity';
+import { PpeMatrixRevision } from './ppe/entities/ppe-matrix-revision.entity';
+import { PpeReplacement } from './ppe/entities/ppe-replacement.entity';
+import { PpeController } from './ppe/ppe.controller';
+import { PpeService } from './ppe/ppe.service';
 
 @Module({
   imports: [
@@ -225,6 +233,12 @@ import { MaintenanceService } from './maintenance/maintenance.service';
       MaintenancePlan,
       MaintenancePlanRevision,
       MaintenanceExecution,
+      PpeItem,
+      PpeMatrixEntry,
+      PpeMatrixRevision,
+      PpeDelivery,
+      PpeDeliveryItem,
+      PpeReplacement,
     ]),
     CompaniesModule,
     ComplianceCyclesModule,
@@ -254,6 +268,7 @@ import { MaintenanceService } from './maintenance/maintenance.service';
     OccupationalMedicineController,
     MedicalRestrictionController,
     MaintenanceController,
+    PpeController,
   ],
   providers: [
     ResponsibleSstService,
@@ -291,6 +306,7 @@ import { MaintenanceService } from './maintenance/maintenance.service';
     OccupationalMedicineService,
     MedicalRestrictionService,
     MaintenanceService,
+    PpeService,
   ],
 })
 export class ComplianceModule {}

@@ -471,6 +471,8 @@ export class DocumentaryArchiveService {
       return 'Seguridad social';
     if (targetTypes.includes(EvidenceTargetType.ANNUAL_PLAN_ACTIVITY))
       return 'Plan anual';
+    if (targetTypes.includes(EvidenceTargetType.PPE_DELIVERY))
+      return 'Entrega de EPP';
     return 'Evidencias del estándar';
   }
 
@@ -498,6 +500,8 @@ export class DocumentaryArchiveService {
       return '/clients/social-security';
     if (targetTypes.includes(EvidenceTargetType.ANNUAL_PLAN_ACTIVITY))
       return '/clients/annual-plan';
+    if (targetTypes.includes(EvidenceTargetType.PPE_DELIVERY))
+      return '/clients/ppe';
     const standard = standardCodes[0]?.slice(-2);
     return standard
       ? `/clients/documentary-archive#standard-${standard}`
