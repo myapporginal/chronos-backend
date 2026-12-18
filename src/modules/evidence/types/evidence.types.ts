@@ -26,6 +26,7 @@ export enum EvidenceTargetType {
   PPE_DELIVERY = 'ppe_delivery',
   EMERGENCY_PLAN_VERSION = 'emergency_plan_version',
   EMERGENCY_PLAN_DISSEMINATION = 'emergency_plan_dissemination',
+  EMERGENCY_BRIGADE_VERSION = 'emergency_brigade_version',
 }
 
 export interface EvidenceFile {

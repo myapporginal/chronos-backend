@@ -158,6 +158,9 @@ import { EmergencyPlanReview } from './emergency-plan/entities/emergency-plan-re
 import { EmergencyPlanVersion } from './emergency-plan/entities/emergency-plan-version.entity';
 import { EmergencyPlanController } from './emergency-plan/emergency-plan.controller';
 import { EmergencyPlanService } from './emergency-plan/emergency-plan.service';
+import { EmergencyBrigadeVersion } from './emergency-brigade/entities/emergency-brigade-version.entity';
+import { EmergencyBrigadeController } from './emergency-brigade/emergency-brigade.controller';
+import { EmergencyBrigadeService } from './emergency-brigade/emergency-brigade.service';
 
 @Module({
   imports: [
@@ -247,6 +250,7 @@ import { EmergencyPlanService } from './emergency-plan/emergency-plan.service';
       EmergencyPlanVersion,
       EmergencyPlanDissemination,
       EmergencyPlanReview,
+      EmergencyBrigadeVersion,
     ]),
     CompaniesModule,
     ComplianceCyclesModule,
@@ -278,6 +282,7 @@ import { EmergencyPlanService } from './emergency-plan/emergency-plan.service';
     MaintenanceController,
     PpeController,
     EmergencyPlanController,
+    EmergencyBrigadeController,
   ],
   providers: [
     ResponsibleSstService,
@@ -317,6 +322,7 @@ import { EmergencyPlanService } from './emergency-plan/emergency-plan.service';
     MaintenanceService,
     PpeService,
     EmergencyPlanService,
+    EmergencyBrigadeService,
   ],
 })
 export class ComplianceModule {}
