@@ -24,7 +24,6 @@ export interface ApplicabilitySnapshot {
 }
 
 export interface AssessmentUpdate {
-  preparationStatus: StandardPreparationStatus;
   selfAssessmentStatus: StandardSelfAssessmentStatus;
   observation?: string | null;
 }

@@ -114,35 +114,48 @@ export class ComplianceCycleService {
         );
       }
 
-      if (snapshot.applicableArticle === 9) {
-        const existing = await assessments.find({
-          where: { cycleId: cycle.id, companyId },
-        });
-        const existingCodes = new Set(
-          existing.map((assessment) => assessment.standardCode),
-        );
-        const missing = ARTICLE_NINE_STANDARDS.filter(
-          (standard) => !existingCodes.has(standard.code),
-        ).map((standard) =>
-          assessments.create({
-            id: randomUUID(),
-            cycleId: cycle.id,
-            companyId,
-            standardCode: standard.code,
-            preparationStatus: StandardPreparationStatus.NOT_STARTED,
-            selfAssessmentStatus: StandardSelfAssessmentStatus.NOT_EVALUATED,
-            observation: null,
-            reviewedBy: null,
-            reviewedAt: null,
-            updatedBy: userId,
-            version: 1,
-          }),
-        );
-        if (missing.length > 0) await assessments.save(missing);
-      }
+      await this.ensureArticleNineAssessments(
+        assessments,
+        snapshot.applicableArticle,
+        cycle.id,
+        companyId,
+        userId,
+      );
     });
 
-    return this.getCurrent(companyId, year);
+    return this.getByYear(companyId, year);
+  }
+
+  private async ensureArticleNineAssessments(
+    assessments: Repository<StandardAssessment>,
+    applicableArticle: number,
+    cycleId: string,
+    companyId: string,
+    userId: string,
+  ): Promise<void> {
+    if (applicableArticle !== 9) return;
+    const existing = await assessments.find({ where: { cycleId, companyId } });
+    const existingCodes = new Set(
+      existing.map((assessment) => assessment.standardCode),
+    );
+    const missing = ARTICLE_NINE_STANDARDS.filter(
+      (standard) => !existingCodes.has(standard.code),
+    ).map((standard) =>
+      assessments.create({
+        id: randomUUID(),
+        cycleId,
+        companyId,
+        standardCode: standard.code,
+        preparationStatus: StandardPreparationStatus.NOT_STARTED,
+        selfAssessmentStatus: StandardSelfAssessmentStatus.NOT_EVALUATED,
+        observation: null,
+        reviewedBy: null,
+        reviewedAt: null,
+        updatedBy: userId,
+        version: 1,
+      }),
+    );
+    if (missing.length > 0) await assessments.save(missing);
   }
 
   async updateAssessment(
@@ -152,38 +165,10 @@ export class ComplianceCycleService {
     dto: UpdateStandardAssessmentDto,
     now = new Date(),
   ) {
-    const canonicalStandard = ARTICLE_NINE_STANDARDS.find(
-      (standard) => standard.code === standardCode,
-    );
-    if (!canonicalStandard) {
-      throw new ValidationException([
-        {
-          field: 'standard_code',
-          message: 'El código del estándar no pertenece al Artículo 9.',
-        },
-      ]);
-    }
-
+    this.requireArticleNineStandard(standardCode);
     const normalized = normalizeAssessmentUpdate(dto);
     const year = Number(dateInColombia(now).slice(0, 4));
-    const cycle = await this.cycleRepository.findOne({
-      where: { companyId, year },
-    });
-    if (!cycle) throw new NotFoundException();
-
-    const currentApplicability = await this.applicabilityRepository.findOne({
-      where: { cycleId: cycle.id, companyId, effectiveTo: IsNull() },
-      order: { version: 'DESC' },
-    });
-    if (currentApplicability?.applicableArticle !== 9) {
-      throw new ValidationException([
-        {
-          field: 'standard_code',
-          message:
-            'El Artículo 9 no corresponde a la aplicabilidad vigente de la empresa.',
-        },
-      ]);
-    }
+    const cycle = await this.requireArticleNineCycle(companyId, year);
 
     await this.dataSource.transaction(async (manager) => {
       const assessments = manager.getRepository(StandardAssessment);
@@ -195,7 +180,6 @@ export class ComplianceCycleService {
       if (!assessment) throw new NotFoundException();
 
       const changed =
-        assessment.preparationStatus !== normalized.preparationStatus ||
         assessment.selfAssessmentStatus !== normalized.selfAssessmentStatus ||
         assessment.observation !== normalized.observation;
       if (!changed) return;
@@ -208,7 +192,7 @@ export class ComplianceCycleService {
           companyId,
           standardCode,
           previousPreparationStatus: assessment.preparationStatus,
-          newPreparationStatus: normalized.preparationStatus,
+          newPreparationStatus: assessment.preparationStatus,
           previousSelfAssessmentStatus: assessment.selfAssessmentStatus,
           newSelfAssessmentStatus: normalized.selfAssessmentStatus,
           previousObservation: assessment.observation,
@@ -217,7 +201,6 @@ export class ComplianceCycleService {
         }),
       );
 
-      assessment.preparationStatus = normalized.preparationStatus;
       assessment.selfAssessmentStatus = normalized.selfAssessmentStatus;
       assessment.observation = normalized.observation ?? null;
       assessment.reviewedBy =
@@ -235,10 +218,90 @@ export class ComplianceCycleService {
       await assessments.save(assessment);
     });
 
-    return this.getCurrent(companyId, year);
+    return this.getByYear(companyId, year);
   }
 
-  private async getCurrent(companyId: string, year: number) {
+  private requireArticleNineStandard(standardCode: string): void {
+    if (
+      ARTICLE_NINE_STANDARDS.some((standard) => standard.code === standardCode)
+    ) {
+      return;
+    }
+    throw new ValidationException([
+      {
+        field: 'standard_code',
+        message: 'El código del estándar no pertenece al Artículo 9.',
+      },
+    ]);
+  }
+
+  private async requireArticleNineCycle(companyId: string, year: number) {
+    const cycle = await this.cycleRepository.findOne({
+      where: { companyId, year },
+    });
+    if (!cycle) throw new NotFoundException();
+    const applicability = await this.applicabilityRepository.findOne({
+      where: { cycleId: cycle.id, companyId, effectiveTo: IsNull() },
+      order: { version: 'DESC' },
+    });
+    if (applicability?.applicableArticle === 9) return cycle;
+    throw new ValidationException([
+      {
+        field: 'standard_code',
+        message:
+          'El Artículo 9 no corresponde a la aplicabilidad vigente de la empresa.',
+      },
+    ]);
+  }
+
+  async synchronizePreparation(
+    companyId: string,
+    userId: string,
+    year: number,
+    statuses: ReadonlyMap<string, StandardPreparationStatus>,
+  ) {
+    await this.dataSource.transaction(async (manager) => {
+      const cycles = manager.getRepository(ComplianceCycle);
+      const assessments = manager.getRepository(StandardAssessment);
+      const history = manager.getRepository(StandardAssessmentHistory);
+      const cycle = await cycles.findOne({ where: { companyId, year } });
+      if (!cycle) throw new NotFoundException();
+      const current = await assessments.find({
+        where: { companyId, cycleId: cycle.id },
+      });
+
+      for (const assessment of current) {
+        const nextStatus = statuses.get(assessment.standardCode);
+        if (!nextStatus || nextStatus === assessment.preparationStatus)
+          continue;
+
+        await history.save(
+          history.create({
+            id: randomUUID(),
+            assessmentId: assessment.id,
+            cycleId: assessment.cycleId,
+            companyId,
+            standardCode: assessment.standardCode,
+            previousPreparationStatus: assessment.preparationStatus,
+            newPreparationStatus: nextStatus,
+            previousSelfAssessmentStatus: assessment.selfAssessmentStatus,
+            newSelfAssessmentStatus: assessment.selfAssessmentStatus,
+            previousObservation: assessment.observation,
+            newObservation: assessment.observation,
+            changedBy: userId,
+          }),
+        );
+        assessment.preparationStatus = nextStatus;
+        assessment.updatedBy = userId;
+        assessment.version += 1;
+        await assessments.save(assessment);
+      }
+    });
+
+    return this.getByYear(companyId, year);
+  }
+
+  async getByYear(companyId: string, year: number) {
     const cycle = await this.cycleRepository.findOne({
       where: { companyId, year },
     });

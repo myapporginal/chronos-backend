@@ -1,8 +1,5 @@
 import { ValidationException } from '@common/exceptions/validation.exception';
-import {
-  StandardPreparationStatus,
-  StandardSelfAssessmentStatus,
-} from '../types/compliance-cycle.types';
+import { StandardSelfAssessmentStatus } from '../types/compliance-cycle.types';
 import {
   hasApplicabilityChanged,
   normalizeAssessmentUpdate,
@@ -62,7 +59,6 @@ describe('compliance cycle policy', () => {
     expect(() =>
       normalizeAssessmentUpdate(
         {
-          preparationStatus: StandardPreparationStatus.IN_PROGRESS,
           selfAssessmentStatus: StandardSelfAssessmentStatus.NOT_APPLICABLE,
           observation: '   ',
         },
@@ -74,7 +70,6 @@ describe('compliance cycle policy', () => {
   it('rejects not applicable for the 21 enforceable Article 9 standards', () => {
     expect(() =>
       normalizeAssessmentUpdate({
-        preparationStatus: StandardPreparationStatus.IN_PROGRESS,
         selfAssessmentStatus: StandardSelfAssessmentStatus.NOT_APPLICABLE,
         observation: 'La empresa considera que no aplica.',
       }),
@@ -84,7 +79,6 @@ describe('compliance cycle policy', () => {
   it('trims the optional assessment observation', () => {
     expect(
       normalizeAssessmentUpdate({
-        preparationStatus: StandardPreparationStatus.READY_FOR_REVIEW,
         selfAssessmentStatus: StandardSelfAssessmentStatus.COMPLIANT,
         observation: '  Revisado con el responsable.  ',
       }).observation,

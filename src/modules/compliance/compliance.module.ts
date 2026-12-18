@@ -163,6 +163,8 @@ import { EmergencyBrigadeReadinessProfile } from './emergency-brigade/entities/e
 import { EmergencyBrigadeController } from './emergency-brigade/emergency-brigade.controller';
 import { EmergencyBrigadeService } from './emergency-brigade/emergency-brigade.service';
 import { EmergencyBrigadeReadinessService } from './emergency-brigade/emergency-brigade-readiness.service';
+import { ComplianceDashboardController } from './dashboard/compliance-dashboard.controller';
+import { ComplianceDashboardService } from './dashboard/compliance-dashboard.service';
 
 @Module({
   imports: [
@@ -286,6 +288,7 @@ import { EmergencyBrigadeReadinessService } from './emergency-brigade/emergency-
     PpeController,
     EmergencyPlanController,
     EmergencyBrigadeController,
+    ComplianceDashboardController,
   ],
   providers: [
     ResponsibleSstService,
@@ -327,6 +330,7 @@ import { EmergencyBrigadeReadinessService } from './emergency-brigade/emergency-
     EmergencyPlanService,
     EmergencyBrigadeService,
     EmergencyBrigadeReadinessService,
+    ComplianceDashboardService,
   ],
 })
 export class ComplianceModule {}

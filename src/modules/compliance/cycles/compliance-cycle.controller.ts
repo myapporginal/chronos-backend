@@ -39,7 +39,7 @@ export class ComplianceCycleController {
   @Put('current/assessments/:standardCode')
   @RequirePermissions('save:compliance:own-company')
   @ApiOperation({
-    summary: 'Actualizar preparación y autoevaluación de un estándar',
+    summary: 'Registrar la autoevaluación explícita de un estándar',
   })
   @ApiOkResponse({ type: ComplianceCycleApiResponseDto })
   async updateAssessment(

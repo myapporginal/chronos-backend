@@ -175,7 +175,6 @@ describe('ComplianceCycleService', () => {
       userId,
       'ART9-02',
       {
-        preparationStatus: StandardPreparationStatus.IN_PROGRESS,
         selfAssessmentStatus: StandardSelfAssessmentStatus.NON_COMPLIANT,
         observation: 'Falta aprobar el presupuesto.',
       },
@@ -187,7 +186,7 @@ describe('ComplianceCycleService', () => {
     );
     expect(assessment).toEqual(
       expect.objectContaining({
-        preparation_status: StandardPreparationStatus.IN_PROGRESS,
+        preparation_status: StandardPreparationStatus.NOT_STARTED,
         self_assessment_status: StandardSelfAssessmentStatus.NON_COMPLIANT,
         observation: 'Falta aprobar el presupuesto.',
       }),
@@ -195,6 +194,36 @@ describe('ComplianceCycleService', () => {
     expect(history).toHaveLength(1);
     expect(history[0].previousPreparationStatus).toBe(
       StandardPreparationStatus.NOT_STARTED,
+    );
+  });
+
+  it('synchronizes preparation calculated by the modules and keeps its history', async () => {
+    await service.synchronizeCurrent(
+      company.id,
+      userId,
+      new Date('2026-03-10T14:00:00.000Z'),
+    );
+
+    const result = await service.synchronizePreparation(
+      company.id,
+      userId,
+      2026,
+      new Map([
+        ['ART9-01', StandardPreparationStatus.READY_FOR_REVIEW],
+        ['ART9-02', StandardPreparationStatus.IN_PROGRESS],
+      ]),
+    );
+
+    expect(
+      result.assessments.find((item) => item.standard_code === 'ART9-01')
+        ?.preparation_status,
+    ).toBe(StandardPreparationStatus.READY_FOR_REVIEW);
+    expect(history).toHaveLength(2);
+    expect(history[0].previousSelfAssessmentStatus).toBe(
+      StandardSelfAssessmentStatus.NOT_EVALUATED,
+    );
+    expect(history[0].newSelfAssessmentStatus).toBe(
+      StandardSelfAssessmentStatus.NOT_EVALUATED,
     );
   });
 });
