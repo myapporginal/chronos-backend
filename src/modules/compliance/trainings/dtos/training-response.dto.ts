@@ -3,6 +3,7 @@ import {
   AttendanceMethod,
   TrainingModality,
   TrainingStatus,
+  TrainingEvaluationResult,
 } from '../types/training.types';
 
 class TrainingWorkerDto {
@@ -18,6 +19,10 @@ class TrainingParticipantDto extends TrainingWorkerDto {
   attended_at!: Date | null;
   @ApiPropertyOptional({ enum: AttendanceMethod, nullable: true })
   attendance_method!: AttendanceMethod | null;
+  @ApiProperty({ enum: TrainingEvaluationResult })
+  evaluation_result!: TrainingEvaluationResult;
+  @ApiPropertyOptional({ type: String, format: 'date-time', nullable: true })
+  evaluated_at!: Date | null;
 }
 
 class PriorityRiskDto {

@@ -11,6 +11,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Post,
   Put,
   Request,
@@ -25,6 +26,7 @@ import {
 import {
   ConfirmPublicAttendanceDto,
   RegisterManualAttendanceDto,
+  RegisterTrainingEvaluationDto,
 } from './dtos/attendance.dto';
 import {
   AttendanceLinkApiResponseDto,
@@ -123,6 +125,32 @@ export class TrainingController {
         req.tenantId,
         req.user.sub,
         params.id,
+        dto,
+      ),
+    };
+  }
+
+  @Put(':id/participants/:employeeId/evaluation')
+  @RequirePermissions('save:compliance:own-company')
+  @ApiOperation({
+    summary: 'Registrar el resultado de evaluación de una persona asistente',
+  })
+  @ApiOkResponse({ type: TrainingOverviewApiResponseDto })
+  async registerEvaluation(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) trainingId: string,
+    @Param('employeeId', new ParseUUIDPipe({ version: '4' }))
+    employeeId: string,
+    @Body() dto: RegisterTrainingEvaluationDto,
+    @Request() req: RequestWithUser,
+  ): Promise<ServicePayload<unknown>> {
+    if (!req.tenantId) throw new UnauthorizedException();
+    return {
+      detail: 'Resultado de evaluación registrado.',
+      data: await this.service.registerEvaluation(
+        req.tenantId,
+        req.user.sub,
+        trainingId,
+        employeeId,
         dto,
       ),
     };

@@ -1,12 +1,14 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Expose } from 'class-transformer';
 import {
+  IsEnum,
   IsNotEmpty,
   IsString,
   IsUUID,
   MaxLength,
   MinLength,
 } from 'class-validator';
+import { TrainingEvaluationResult } from '../types/training.types';
 
 export class RegisterManualAttendanceDto {
   @ApiProperty({ format: 'uuid' })
@@ -23,4 +25,12 @@ export class ConfirmPublicAttendanceDto {
   @MinLength(5)
   @MaxLength(30)
   documentNumber!: string;
+}
+
+export class RegisterTrainingEvaluationDto {
+  @ApiProperty({
+    enum: [TrainingEvaluationResult.PASSED, TrainingEvaluationResult.FAILED],
+  })
+  @IsEnum(TrainingEvaluationResult)
+  result!: TrainingEvaluationResult;
 }

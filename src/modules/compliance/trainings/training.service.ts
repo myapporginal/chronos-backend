@@ -10,6 +10,7 @@ import { InterventionLevel } from '@modules/risk-management/common/utils/enums';
 import { RiskAssessment } from '@modules/risk-management/risk-assessment/risk-assessment.entity';
 import {
   ConfirmPublicAttendanceDto,
+  RegisterTrainingEvaluationDto,
   RegisterManualAttendanceDto,
 } from './dtos/attendance.dto';
 import { UpsertTrainingDto } from './dtos/upsert-training.dto';
@@ -25,6 +26,7 @@ import {
   AttendanceMethod,
   TRAINING_CONFIRMATION_STATEMENT,
   TrainingStatus,
+  TrainingEvaluationResult,
 } from './types/training.types';
 
 type LoadedTraining = SstTraining & {
@@ -211,6 +213,9 @@ export class TrainingService {
               attendanceMethod: null,
               confirmedBy: null,
               confirmationStatement: null,
+              evaluationResult: TrainingEvaluationResult.PENDING,
+              evaluatedAt: null,
+              evaluatedBy: null,
             }),
           ),
       );
@@ -296,6 +301,48 @@ export class TrainingService {
       training.completedAt = new Date();
       await this.trainingRepository.save(training);
     }
+    return this.getOverview(companyId);
+  }
+
+  async registerEvaluation(
+    companyId: string,
+    userId: string,
+    trainingId: string,
+    employeeId: string,
+    dto: RegisterTrainingEvaluationDto,
+  ) {
+    if (dto.result === TrainingEvaluationResult.PENDING) {
+      throw new ValidationException([
+        {
+          field: 'result',
+          message: 'Selecciona si la persona aprobó o no aprobó.',
+        },
+      ]);
+    }
+    const training = await this.requireTraining(companyId, trainingId, true);
+    const participant = training.participants.find(
+      (item) => item.employeeId === employeeId,
+    );
+    if (!participant) {
+      throw new ValidationException([
+        {
+          field: 'employee_id',
+          message: 'La persona no está convocada a esta capacitación.',
+        },
+      ]);
+    }
+    if (!participant.attendedAt) {
+      throw new ValidationException([
+        {
+          field: 'employee_id',
+          message: 'Registra primero la asistencia de la persona.',
+        },
+      ]);
+    }
+    participant.evaluationResult = dto.result;
+    participant.evaluatedAt = new Date();
+    participant.evaluatedBy = userId;
+    await this.participantRepository.save(participant);
     return this.getOverview(companyId);
   }
 
@@ -503,6 +550,8 @@ export class TrainingService {
         ...this.toWorkerView(participant.employee),
         attended_at: participant.attendedAt,
         attendance_method: participant.attendanceMethod,
+        evaluation_result: participant.evaluationResult,
+        evaluated_at: participant.evaluatedAt,
       })),
       risks: training.risks.map((risk) => this.toRiskView(risk)),
       coverage: {

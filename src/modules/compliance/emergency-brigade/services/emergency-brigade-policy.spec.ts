@@ -1,10 +1,13 @@
 import {
+  brigadeAssignmentKey,
+  evaluateBrigadeAssignmentReadiness,
   evaluateBrigadeCoverage,
   evaluateBrigadeWorkflow,
   validateBrigadeFormalization,
 } from './emergency-brigade-policy';
 import {
   BrigadeCapability,
+  BrigadeReadinessState,
   BrigadeMemberStatus,
   EmergencyBrigadeNextAction,
 } from '../emergency-brigade.types';
@@ -26,6 +29,33 @@ describe('emergency brigade policy', () => {
     capabilities: [BrigadeCapability.FIRST_AID],
     status: BrigadeMemberStatus.ACTIVE,
   };
+
+  const readinessInput = (
+    changes: Partial<
+      Parameters<typeof evaluateBrigadeAssignmentReadiness>[0]
+    > = {},
+  ): Parameters<typeof evaluateBrigadeAssignmentReadiness>[0] => ({
+    today: '2026-12-18',
+    warningDays: 30,
+    requirement: {
+      trainingId: 'training-1',
+      trainingValidityDays: 365,
+      individualPpeItemIds: ['ppe-1'],
+      collectiveAssetIds: ['asset-1'],
+    },
+    training: {
+      completedOn: '2026-06-01',
+      attended: true,
+      evaluationResult: 'passed',
+    },
+    individualEquipment: [
+      { itemId: 'ppe-1', status: 'active', dueOn: '2027-06-01' },
+    ],
+    collectiveEquipment: [
+      { assetId: 'asset-1', status: 'active', maintenanceState: 'current' },
+    ],
+    ...changes,
+  });
 
   it('separa personas asignadas de personas operativamente preparadas', () => {
     const [gap] = evaluateBrigadeCoverage(
@@ -50,7 +80,10 @@ describe('emergency brigade policy', () => {
       key: 'retired',
       status: BrigadeMemberStatus.RETIRED,
     };
-    const readyKeys = new Set([member.key, retired.key]);
+    const readyKeys = new Set([
+      brigadeAssignmentKey(member.key, requirement.key),
+      brigadeAssignmentKey(retired.key, requirement.key),
+    ]);
 
     const [gap] = evaluateBrigadeCoverage(
       [requirement],
@@ -64,7 +97,7 @@ describe('emergency brigade policy', () => {
   });
 
   it('mantiene los vacíos en cero cuando la cobertura supera lo requerido', () => {
-    const members = [member, 2, 3].map((item, index) =>
+    const members = [member, 2, 3].map((item) =>
       typeof item === 'number'
         ? {
             ...member,
@@ -76,11 +109,195 @@ describe('emergency brigade policy', () => {
     const [gap] = evaluateBrigadeCoverage(
       [requirement],
       members,
-      new Set(members.map(({ key }) => key)),
+      new Set(
+        members.map(({ key }) => brigadeAssignmentKey(key, requirement.key)),
+      ),
     );
 
     expect(gap.assignedGap).toBe(0);
     expect(gap.operationalGap).toBe(0);
+  });
+
+  it('evalúa la preparación por capacidad sin bloquear otras capacidades vigentes', () => {
+    const fireRequirement = {
+      ...requirement,
+      key: 'center-1:day:fire-control',
+      capability: BrigadeCapability.FIRE_CONTROL,
+      requiredCount: 1,
+    };
+    const multiCapabilityMember = {
+      ...member,
+      capabilities: [
+        BrigadeCapability.FIRST_AID,
+        BrigadeCapability.FIRE_CONTROL,
+      ],
+    };
+
+    const gaps = evaluateBrigadeCoverage(
+      [requirement, fireRequirement],
+      [multiCapabilityMember],
+      new Set([brigadeAssignmentKey(member.key, requirement.key)]),
+    );
+
+    expect(gaps[0].operationalCount).toBe(1);
+    expect(gaps[1].operationalCount).toBe(0);
+  });
+
+  it('distingue formación, evaluación y dotación faltantes desde sus fuentes canónicas', () => {
+    const readiness = evaluateBrigadeAssignmentReadiness({
+      today: '2026-12-18',
+      warningDays: 30,
+      requirement: {
+        trainingId: 'training-1',
+        trainingValidityDays: 365,
+        individualPpeItemIds: ['ppe-1'],
+        collectiveAssetIds: ['asset-1'],
+      },
+      training: {
+        completedOn: '2025-12-01',
+        attended: true,
+        evaluationResult: 'failed',
+      },
+      individualEquipment: [
+        { itemId: 'ppe-1', status: 'active', dueOn: '2026-12-01' },
+      ],
+      collectiveEquipment: [
+        { assetId: 'asset-1', status: 'active', maintenanceState: 'overdue' },
+      ],
+    });
+
+    expect(readiness.state).toBe(BrigadeReadinessState.GAPS);
+    expect(readiness.missingEvidence).toEqual([
+      'training',
+      'evaluation',
+      'individual_equipment',
+      'collective_equipment',
+    ]);
+  });
+
+  it('marca próximo a vencer sin convertirlo en vacío operativo', () => {
+    const readiness = evaluateBrigadeAssignmentReadiness({
+      today: '2026-12-18',
+      warningDays: 30,
+      requirement: {
+        trainingId: 'training-1',
+        trainingValidityDays: 365,
+        individualPpeItemIds: ['ppe-1'],
+        collectiveAssetIds: ['asset-1'],
+      },
+      training: {
+        completedOn: '2026-01-10',
+        attended: true,
+        evaluationResult: 'passed',
+      },
+      individualEquipment: [
+        { itemId: 'ppe-1', status: 'active', dueOn: '2027-01-05' },
+      ],
+      collectiveEquipment: [
+        { assetId: 'asset-1', status: 'active', maintenanceState: 'due_soon' },
+      ],
+    });
+
+    expect(readiness.state).toBe(BrigadeReadinessState.EXPIRING_SOON);
+    expect(readiness.missingEvidence).toEqual([]);
+    expect(readiness.isOperational).toBe(true);
+  });
+
+  it('considera vigente la formación y el EPP que vencen en la fecha de evaluación', () => {
+    const readiness = evaluateBrigadeAssignmentReadiness(
+      readinessInput({
+        requirement: {
+          trainingId: 'training-1',
+          trainingValidityDays: 0,
+          individualPpeItemIds: ['ppe-1'],
+          collectiveAssetIds: ['asset-1'],
+        },
+        training: {
+          completedOn: '2026-12-18',
+          attended: true,
+          evaluationResult: 'passed',
+        },
+        individualEquipment: [
+          { itemId: 'ppe-1', status: 'active', dueOn: '2026-12-18' },
+        ],
+      }),
+    );
+
+    expect(readiness.missingEvidence).toEqual([]);
+    expect(readiness.isOperational).toBe(true);
+  });
+
+  it('marca como próximo a vencer el límite exacto de advertencia', () => {
+    const readiness = evaluateBrigadeAssignmentReadiness(
+      readinessInput({
+        requirement: {
+          trainingId: 'training-1',
+          trainingValidityDays: 30,
+          individualPpeItemIds: ['ppe-1'],
+          collectiveAssetIds: ['asset-1'],
+        },
+        training: {
+          completedOn: '2026-12-18',
+          attended: true,
+          evaluationResult: 'passed',
+        },
+        individualEquipment: [
+          { itemId: 'ppe-1', status: 'active', dueOn: '2027-06-01' },
+        ],
+      }),
+    );
+
+    expect(readiness.state).toBe(BrigadeReadinessState.EXPIRING_SOON);
+  });
+
+  it('distingue el próximo vencimiento del EPP sin depender de otras evidencias', () => {
+    const readiness = evaluateBrigadeAssignmentReadiness(
+      readinessInput({
+        individualEquipment: [
+          { itemId: 'ppe-1', status: 'active', dueOn: '2027-01-17' },
+        ],
+      }),
+    );
+
+    expect(readiness.state).toBe(BrigadeReadinessState.EXPIRING_SOON);
+  });
+
+  it('distingue el mantenimiento próximo sin depender de otros vencimientos', () => {
+    const readiness = evaluateBrigadeAssignmentReadiness(
+      readinessInput({
+        collectiveEquipment: [
+          {
+            assetId: 'asset-1',
+            status: 'active',
+            maintenanceState: 'due_soon',
+          },
+        ],
+      }),
+    );
+
+    expect(readiness.state).toBe(BrigadeReadinessState.EXPIRING_SOON);
+  });
+
+  it('mantiene listo cuando ninguna evidencia está próxima a vencer', () => {
+    const readiness = evaluateBrigadeAssignmentReadiness(readinessInput());
+
+    expect(readiness).toEqual({
+      state: BrigadeReadinessState.READY,
+      missingEvidence: [],
+      isOperational: true,
+    });
+  });
+
+  it('reporta formación y evaluación cuando no existe registro de capacitación', () => {
+    const readiness = evaluateBrigadeAssignmentReadiness(
+      readinessInput({ training: null }),
+    );
+
+    expect(readiness).toEqual({
+      state: BrigadeReadinessState.GAPS,
+      missingEvidence: ['training', 'evaluation'],
+      isOperational: false,
+    });
   });
 
   it('permite formalizar con vacíos operativos si existe composición verificable', () => {

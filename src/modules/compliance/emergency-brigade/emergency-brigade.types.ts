@@ -17,6 +17,26 @@ export enum BrigadeMemberStatus {
   RETIRED = 'retired',
 }
 
+export enum BrigadeReadinessState {
+  READY = 'ready',
+  EXPIRING_SOON = 'expiring_soon',
+  GAPS = 'gaps',
+}
+
+export type BrigadeMissingEvidence =
+  | 'training'
+  | 'evaluation'
+  | 'individual_equipment'
+  | 'collective_equipment';
+
+export interface BrigadeOperationalRequirementSnapshot {
+  requirementKey: string;
+  trainingId: string;
+  trainingValidityDays: number;
+  individualPpeItemIds: string[];
+  collectiveAssetIds: string[];
+}
+
 export enum EmergencyBrigadeNextAction {
   PUBLISH_PLAN = 'publish_plan',
   CREATE_VERSION = 'create_version',

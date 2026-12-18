@@ -143,3 +143,46 @@ export class UpsertEmergencyBrigadeDto {
   @MaxLength(3000)
   notes?: string | null;
 }
+
+export class BrigadeOperationalRequirementDto {
+  @ApiProperty()
+  @Expose({ name: 'requirement_key' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  requirementKey!: string;
+  @ApiProperty({ format: 'uuid' })
+  @Expose({ name: 'training_id' })
+  @IsUUID('4')
+  trainingId!: string;
+  @ApiProperty({ minimum: 1, maximum: 3650 })
+  @Expose({ name: 'training_validity_days' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(3650)
+  trainingValidityDays!: number;
+  @ApiProperty({ type: [String], format: 'uuid' })
+  @Expose({ name: 'individual_ppe_item_ids' })
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  individualPpeItemIds!: string[];
+  @ApiProperty({ type: [String], format: 'uuid' })
+  @Expose({ name: 'collective_asset_ids' })
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  collectiveAssetIds!: string[];
+}
+
+export class UpsertBrigadeReadinessDto {
+  @ApiProperty({ type: [BrigadeOperationalRequirementDto] })
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => BrigadeOperationalRequirementDto)
+  requirements!: BrigadeOperationalRequirementDto[];
+}

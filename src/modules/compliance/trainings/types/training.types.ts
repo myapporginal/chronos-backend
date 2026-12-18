@@ -15,5 +15,11 @@ export enum AttendanceMethod {
   MANUAL = 'manual',
 }
 
+export enum TrainingEvaluationResult {
+  PENDING = 'pending',
+  PASSED = 'passed',
+  FAILED = 'failed',
+}
+
 export const TRAINING_CONFIRMATION_STATEMENT =
   'Confirmo que participé en la capacitación indicada. Este registro deja constancia de asistencia y no constituye una firma electrónica certificada.';

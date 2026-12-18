@@ -29,7 +29,10 @@ import {
 } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { hasExpectedFileSignature } from '../responsible-sst/services/evidence-file-signature';
-import { UpsertEmergencyBrigadeDto } from './emergency-brigade.dto';
+import {
+  UpsertBrigadeReadinessDto,
+  UpsertEmergencyBrigadeDto,
+} from './emergency-brigade.dto';
 import {
   EmergencyBrigadeService,
   UploadedEmergencyBrigadeFile,
@@ -70,6 +73,31 @@ export class EmergencyBrigadeController {
       'Conformación de la brigada guardada.',
       (companyId, userId) =>
         this.service.upsertVersion(companyId, userId, year, versionId, dto),
+    );
+  }
+
+  @Put(':year/versions/:versionId/readiness')
+  @RequirePermissions('save:compliance:own-company')
+  @ApiOperation({
+    summary: 'Vincular las fuentes canónicas de preparación operativa',
+  })
+  readiness(
+    @Param('year', ParseIntPipe) year: number,
+    @Param('versionId', new ParseUUIDPipe({ version: '4' })) versionId: string,
+    @Body() dto: UpsertBrigadeReadinessDto,
+    @Request() request: RequestWithUser,
+  ): Promise<ServicePayload<unknown>> {
+    return this.mutation(
+      request,
+      'Preparación operativa actualizada.',
+      (companyId, userId) =>
+        this.service.upsertReadiness(
+          companyId,
+          userId,
+          year,
+          versionId,
+          dto.requirements,
+        ),
     );
   }
 

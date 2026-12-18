@@ -23,8 +23,11 @@ import { ManagementReviewAuthority } from '../management-review/entities/managem
 import {
   BrigadeCoverageRequirementDto,
   BrigadeMemberDto,
+  BrigadeOperationalRequirementDto,
   UpsertEmergencyBrigadeDto,
 } from './emergency-brigade.dto';
+import { EmergencyBrigadeReadinessService } from './emergency-brigade-readiness.service';
+import type { AssignmentView } from './emergency-brigade-readiness.service';
 import {
   BrigadeCapability,
   BrigadeCoverageRequirementSnapshot,
@@ -87,6 +90,7 @@ export class EmergencyBrigadeService {
     private readonly dataSource: DataSource,
     private readonly evidenceService: EvidenceService,
     private readonly standardContext: SharedStandardContextService,
+    private readonly readinessService: EmergencyBrigadeReadinessService,
   ) {}
 
   async overview(companyId: string, userId: string, year: number) {
@@ -128,11 +132,16 @@ export class EmergencyBrigadeService {
           order: { validUntil: 'DESC' },
         }),
       ]);
-    const evidence = await this.evidenceService.listDomainEvidence(
-      companyId,
-      EvidenceTargetType.EMERGENCY_BRIGADE_VERSION,
-      versions.map(({ id }) => id),
-    );
+    const today = new Date().toISOString().slice(0, 10);
+    const [evidence, readiness, readinessReferences] = await Promise.all([
+      this.evidenceService.listDomainEvidence(
+        companyId,
+        EvidenceTargetType.EMERGENCY_BRIGADE_VERSION,
+        versions.map(({ id }) => id),
+      ),
+      this.readinessService.evaluate(this.selectActiveVersion(versions), today),
+      this.readinessService.references(companyId, today),
+    ]);
     const evidenceByTarget = this.currentEvidenceByTarget(evidence);
     const activeVersion = this.selectActiveVersion(versions);
     const currentPlan = plans.find(
@@ -142,7 +151,7 @@ export class EmergencyBrigadeService {
       ? evaluateBrigadeCoverage(
           activeVersion.coverageRequirements,
           activeVersion.members,
-          new Set<string>(),
+          readiness.operationalAssignmentKeys,
         )
       : [];
     const workflow = this.workflowView(
@@ -185,7 +194,9 @@ export class EmergencyBrigadeService {
           work_center_name: employee.workCenter.name,
           is_active: employee.isActive,
         })),
+        ...readinessReferences,
       },
+      readiness_profile: readiness.profile,
       coverage_gaps: coverage.map((gap) => ({
         requirement_key: gap.requirementKey,
         required_count: gap.requiredCount,
@@ -195,9 +206,37 @@ export class EmergencyBrigadeService {
         operational_gap: gap.operationalGap,
       })),
       versions: versions.map((version) =>
-        this.versionView(version, evidenceByTarget.get(version.id)),
+        this.versionView(
+          version,
+          evidenceByTarget.get(version.id),
+          version.id === activeVersion?.id
+            ? readiness.assignments
+            : new Map<string, AssignmentView[]>(),
+        ),
       ),
     };
+  }
+
+  async upsertReadiness(
+    companyId: string,
+    userId: string,
+    year: number,
+    versionId: string,
+    requirements: BrigadeOperationalRequirementDto[],
+  ) {
+    this.validateYear(year);
+    await this.requireArticleNine(companyId, year);
+    const version = await this.versionRepository.findOne({
+      where: { id: versionId, companyId, validityYear: year },
+    });
+    if (!version) throw new NotFoundException();
+    await this.readinessService.upsert(
+      companyId,
+      userId,
+      version.id,
+      requirements,
+    );
+    return this.overview(companyId, userId, year);
   }
 
   async upsertVersion(
@@ -536,6 +575,7 @@ export class EmergencyBrigadeService {
   private versionView(
     version: EmergencyBrigadeVersion,
     evidence?: EvidenceVersionView,
+    assignments = new Map<string, AssignmentView[]>(),
   ) {
     return {
       id: version.id,
@@ -569,8 +609,7 @@ export class EmergencyBrigadeService {
         effective_until: member.effectiveUntil,
         change_reason: member.changeReason,
         support_reference: member.supportReference,
-        readiness: 'gaps',
-        missing_evidence: ['training', 'evaluation', 'equipment'],
+        ...this.readinessService.memberView(member.key, assignments),
       })),
       notes: version.notes,
       document: evidence ? this.evidenceView(evidence) : null,

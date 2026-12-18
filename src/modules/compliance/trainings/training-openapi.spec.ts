@@ -6,6 +6,7 @@ import { SwaggerTypesMapper } from '@nestjs/swagger/dist/services/swagger-types-
 import {
   ConfirmPublicAttendanceDto,
   RegisterManualAttendanceDto,
+  RegisterTrainingEvaluationDto,
 } from './dtos/attendance.dto';
 import {
   AttendanceLinkApiResponseDto,
@@ -25,6 +26,7 @@ describe('SST training OpenAPI schemas', () => {
     const models = [
       UpsertTrainingDto,
       RegisterManualAttendanceDto,
+      RegisterTrainingEvaluationDto,
       ConfirmPublicAttendanceDto,
       TrainingOverviewApiResponseDto,
       AttendanceLinkApiResponseDto,
