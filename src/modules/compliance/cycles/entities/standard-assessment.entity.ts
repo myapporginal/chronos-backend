@@ -1,6 +1,7 @@
 import { BaseEntity } from '@common/utils/entities/base.entity';
 import { User } from '@modules/access-control/users/user.entity';
 import { Company } from '@modules/organization-structure/companies/companies.entity';
+import { Employee } from '@modules/organization-structure/employees/employee.entity';
 import {
   Column,
   Entity,
@@ -11,6 +12,7 @@ import {
 } from 'typeorm';
 import {
   StandardPreparationStatus,
+  StandardResponsibilityPersonSnapshot,
   StandardSelfAssessmentStatus,
 } from '../types/compliance-cycle.types';
 import { ComplianceCycle } from './compliance-cycle.entity';
@@ -59,6 +61,34 @@ export class StandardAssessment extends BaseEntity {
   @Column({ type: 'int', default: 1 })
   version!: number;
 
+  @Column({ name: 'responsible_employee_id', type: 'uuid', nullable: true })
+  responsibleEmployeeId!: string | null;
+
+  @Column({
+    name: 'responsible_name_snapshot',
+    type: 'varchar',
+    length: 201,
+    nullable: true,
+  })
+  responsibleNameSnapshot!: string | null;
+
+  @Column({
+    name: 'responsibility_collaborators',
+    type: 'jsonb',
+    default: () => "'[]'::jsonb",
+  })
+  responsibilityCollaborators!: StandardResponsibilityPersonSnapshot[];
+
+  @Column({
+    name: 'responsibility_updated_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  responsibilityUpdatedAt!: Date | null;
+
+  @Column({ name: 'responsibility_updated_by', type: 'uuid', nullable: true })
+  responsibilityUpdatedBy!: string | null;
+
   @ManyToOne(() => ComplianceCycle, (cycle) => cycle.assessments, {
     onDelete: 'CASCADE',
   })
@@ -76,6 +106,14 @@ export class StandardAssessment extends BaseEntity {
   @ManyToOne(() => User, { onDelete: 'RESTRICT', nullable: true })
   @JoinColumn({ name: 'reviewed_by' })
   reviewer!: User | null;
+
+  @ManyToOne(() => Employee, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'responsible_employee_id' })
+  responsibleEmployee!: Employee | null;
+
+  @ManyToOne(() => User, { onDelete: 'RESTRICT', nullable: true })
+  @JoinColumn({ name: 'responsibility_updated_by' })
+  responsibilityUpdater!: User | null;
 
   @OneToMany(() => StandardAssessmentHistory, (history) => history.assessment)
   history!: StandardAssessmentHistory[];

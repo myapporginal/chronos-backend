@@ -27,3 +27,13 @@ export interface AssessmentUpdate {
   selfAssessmentStatus: StandardSelfAssessmentStatus;
   observation?: string | null;
 }
+
+export interface StandardResponsibilityPersonSnapshot {
+  employeeId: string;
+  name: string;
+}
+
+export interface StandardResponsibilityUpdate {
+  primaryEmployeeId: string;
+  collaboratorEmployeeIds: string[];
+}

@@ -1,17 +1,19 @@
 import { NotFoundException } from '@common/exceptions/not-found.exception';
 import { ValidationException } from '@common/exceptions/validation.exception';
 import { Company } from '@modules/organization-structure/companies/companies.entity';
+import { Employee } from '@modules/organization-structure/employees/employee.entity';
 import { ApplicabilityService } from '@modules/organization-structure/companies/services/applicability.service';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
-import { DataSource, IsNull, Repository } from 'typeorm';
+import { DataSource, In, IsNull, Repository } from 'typeorm';
 import { ARTICLE_NINE_STANDARDS } from '../standards/article-nine-standards.catalog';
 import { UpdateStandardAssessmentDto } from './dtos/update-standard-assessment.dto';
 import { ComplianceApplicabilityVersion } from './entities/compliance-applicability-version.entity';
 import { ComplianceCycle } from './entities/compliance-cycle.entity';
 import { StandardAssessmentHistory } from './entities/standard-assessment-history.entity';
 import { StandardAssessment } from './entities/standard-assessment.entity';
+import { StandardResponsibilityHistory } from './entities/standard-responsibility-history.entity';
 import {
   dateInColombia,
   hasApplicabilityChanged,
@@ -22,6 +24,8 @@ import {
   ApplicabilitySnapshot,
   ComplianceCycleStatus,
   StandardPreparationStatus,
+  StandardResponsibilityPersonSnapshot,
+  StandardResponsibilityUpdate,
   StandardSelfAssessmentStatus,
 } from './types/compliance-cycle.types';
 
@@ -36,6 +40,8 @@ export class ComplianceCycleService {
     private readonly applicabilityRepository: Repository<ComplianceApplicabilityVersion>,
     @InjectRepository(StandardAssessment)
     private readonly assessmentRepository: Repository<StandardAssessment>,
+    @InjectRepository(Employee)
+    private readonly employeeRepository: Repository<Employee>,
     private readonly applicabilityService: ApplicabilityService,
     private readonly dataSource: DataSource,
   ) {}
@@ -153,6 +159,11 @@ export class ComplianceCycleService {
         reviewedAt: null,
         updatedBy: userId,
         version: 1,
+        responsibleEmployeeId: null,
+        responsibleNameSnapshot: null,
+        responsibilityCollaborators: [],
+        responsibilityUpdatedAt: null,
+        responsibilityUpdatedBy: null,
       }),
     );
     if (missing.length > 0) await assessments.save(missing);
@@ -213,6 +224,107 @@ export class ComplianceCycleService {
         StandardSelfAssessmentStatus.NOT_EVALUATED
           ? null
           : now;
+      assessment.updatedBy = userId;
+      assessment.version += 1;
+      await assessments.save(assessment);
+    });
+
+    return this.getByYear(companyId, year);
+  }
+
+  async getResponsibilityOptions(companyId: string) {
+    const employees = await this.employeeRepository.find({
+      where: { isActive: true, workCenter: { companyId } },
+      order: { firstName: 'ASC', lastName: 'ASC' },
+    });
+    return employees.map((employee) => ({
+      employee_id: employee.id,
+      name: this.employeeName(employee),
+    }));
+  }
+
+  async updateResponsibility(
+    companyId: string,
+    userId: string,
+    standardCode: string,
+    update: StandardResponsibilityUpdate,
+    now = new Date(),
+  ) {
+    this.requireArticleNineStandard(standardCode);
+    this.requireDistinctResponsibility(update);
+    const year = Number(dateInColombia(now).slice(0, 4));
+    const cycle = await this.requireArticleNineCycle(companyId, year);
+
+    await this.dataSource.transaction(async (manager) => {
+      const assessments = manager.getRepository(StandardAssessment);
+      const employees = manager.getRepository(Employee);
+      const history = manager.getRepository(StandardResponsibilityHistory);
+      const assessment = await assessments.findOne({
+        where: { cycleId: cycle.id, companyId, standardCode },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!assessment) throw new NotFoundException();
+
+      const requestedIds = [
+        update.primaryEmployeeId,
+        ...update.collaboratorEmployeeIds,
+      ];
+      const activePeople = await employees.find({
+        where: { id: In(requestedIds), isActive: true },
+        relations: { workCenter: true },
+      });
+      const companyPeople = activePeople.filter(
+        (employee) => employee.workCenter.companyId === companyId,
+      );
+      if (companyPeople.length !== requestedIds.length) {
+        throw new ValidationException([
+          {
+            field: 'primary_employee_id',
+            message: 'Selecciona únicamente personas activas de esta empresa.',
+          },
+        ]);
+      }
+
+      const personById = new Map(
+        companyPeople.map((employee) => [employee.id, employee]),
+      );
+      const primary = personById.get(update.primaryEmployeeId)!;
+      const collaborators = update.collaboratorEmployeeIds.map((employeeId) =>
+        this.personSnapshot(personById.get(employeeId)!),
+      );
+      if (
+        !this.responsibilityChanged(
+          assessment,
+          update.primaryEmployeeId,
+          collaborators,
+        )
+      ) {
+        return;
+      }
+
+      const primaryName = this.employeeName(primary);
+      await history.save(
+        history.create({
+          id: randomUUID(),
+          assessmentId: assessment.id,
+          cycleId: assessment.cycleId,
+          companyId,
+          standardCode,
+          previousPrimaryEmployeeId: assessment.responsibleEmployeeId,
+          previousPrimaryName: assessment.responsibleNameSnapshot,
+          newPrimaryEmployeeId: primary.id,
+          newPrimaryName: primaryName,
+          previousCollaborators: assessment.responsibilityCollaborators,
+          newCollaborators: collaborators,
+          changedBy: userId,
+        }),
+      );
+
+      assessment.responsibleEmployeeId = primary.id;
+      assessment.responsibleNameSnapshot = primaryName;
+      assessment.responsibilityCollaborators = collaborators;
+      assessment.responsibilityUpdatedAt = now;
+      assessment.responsibilityUpdatedBy = userId;
       assessment.updatedBy = userId;
       assessment.version += 1;
       await assessments.save(assessment);
@@ -337,6 +449,21 @@ export class ComplianceCycleService {
         observation: assessment.observation,
         reviewed_at: assessment.reviewedAt,
         updated_at: assessment.updatedAt,
+        responsibility: assessment.responsibleEmployeeId
+          ? {
+              primary: {
+                employee_id: assessment.responsibleEmployeeId,
+                name: assessment.responsibleNameSnapshot,
+              },
+              collaborators: (assessment.responsibilityCollaborators ?? []).map(
+                (person) => ({
+                  employee_id: person.employeeId,
+                  name: person.name,
+                }),
+              ),
+              updated_at: assessment.responsibilityUpdatedAt,
+            }
+          : null,
       })),
     };
   }
@@ -362,5 +489,47 @@ export class ComplianceCycleService {
       effective_from: version.effectiveFrom,
       effective_to: version.effectiveTo,
     };
+  }
+
+  private requireDistinctResponsibility(
+    update: StandardResponsibilityUpdate,
+  ): void {
+    const collaborators = new Set(update.collaboratorEmployeeIds);
+    if (
+      collaborators.size === update.collaboratorEmployeeIds.length &&
+      !collaborators.has(update.primaryEmployeeId)
+    ) {
+      return;
+    }
+    throw new ValidationException([
+      {
+        field: 'collaborator_employee_ids',
+        message:
+          'La persona responsable no puede repetirse entre los colaboradores.',
+      },
+    ]);
+  }
+
+  private responsibilityChanged(
+    assessment: StandardAssessment,
+    primaryEmployeeId: string,
+    collaborators: StandardResponsibilityPersonSnapshot[],
+  ): boolean {
+    if (assessment.responsibleEmployeeId !== primaryEmployeeId) return true;
+    const current = assessment.responsibilityCollaborators
+      .map((person) => person.employeeId)
+      .sort();
+    const next = collaborators.map((person) => person.employeeId).sort();
+    return current.join('|') !== next.join('|');
+  }
+
+  private personSnapshot(
+    employee: Employee,
+  ): StandardResponsibilityPersonSnapshot {
+    return { employeeId: employee.id, name: this.employeeName(employee) };
+  }
+
+  private employeeName(employee: Employee): string {
+    return `${employee.firstName} ${employee.lastName}`.trim();
   }
 }

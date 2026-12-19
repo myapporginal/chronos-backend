@@ -9,7 +9,9 @@ import {
 describe('ComplianceCycleController', () => {
   const service = {
     synchronizeCurrent: jest.fn(),
+    getResponsibilityOptions: jest.fn(),
     updateAssessment: jest.fn(),
+    updateResponsibility: jest.fn(),
   };
   const controller = new ComplianceCycleController(
     service as unknown as ComplianceCycleService,
@@ -47,6 +49,33 @@ describe('ComplianceCycleController', () => {
       request.user.sub,
       'ART9-02',
       dto,
+    );
+  });
+
+  it('assigns responsibility within the authenticated company', async () => {
+    const dto = {
+      primaryEmployeeId: '11a041c5-25d0-466d-97c5-69807212e61f',
+      collaboratorEmployeeIds: ['860c1f7d-f290-4330-a25c-97112d722a8a'],
+    };
+    service.updateResponsibility.mockResolvedValue({ id: 'cycle-id' });
+
+    await controller.updateResponsibility('art9-03', dto, request);
+
+    expect(service.updateResponsibility).toHaveBeenCalledWith(
+      request.tenantId,
+      request.user.sub,
+      'ART9-03',
+      dto,
+    );
+  });
+
+  it('lists responsibility options for the authenticated company', async () => {
+    service.getResponsibilityOptions.mockResolvedValue([]);
+
+    await controller.responsibilityOptions(request);
+
+    expect(service.getResponsibilityOptions).toHaveBeenCalledWith(
+      request.tenantId,
     );
   });
 });

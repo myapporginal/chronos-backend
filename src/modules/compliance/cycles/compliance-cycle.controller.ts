@@ -2,7 +2,7 @@ import { RequirePermissions } from '@common/decorators/require-permissions.decor
 import { UnauthorizedException } from '@common/exceptions/unauthorized.exception';
 import type { RequestWithUser } from '@common/guards/tenant-permissions.guard';
 import type { ServicePayload } from '@common/interfaces/api-response.interface';
-import { Body, Controller, Param, Put, Request } from '@nestjs/common';
+import { Body, Controller, Get, Param, Put, Request } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOkResponse,
@@ -12,6 +12,7 @@ import {
 import { ComplianceCycleService } from './compliance-cycle.service';
 import { ComplianceCycleApiResponseDto } from './dtos/compliance-cycle-response.dto';
 import { UpdateStandardAssessmentDto } from './dtos/update-standard-assessment.dto';
+import { UpdateStandardResponsibilityDto } from './dtos/update-standard-responsibility.dto';
 
 @Controller({ path: 'compliance/cycles', version: '1' })
 @ApiTags('Cumplimiento - Ciclos y autoevaluación')
@@ -36,6 +37,19 @@ export class ComplianceCycleController {
     };
   }
 
+  @Get('current/responsibility-options')
+  @RequirePermissions('save:compliance:own-company')
+  @ApiOperation({ summary: 'Listar personas activas disponibles para asignar' })
+  async responsibilityOptions(
+    @Request() req: RequestWithUser,
+  ): Promise<ServicePayload<unknown>> {
+    if (!req.tenantId) throw new UnauthorizedException();
+    return {
+      detail: 'Personas disponibles consultadas correctamente.',
+      data: await this.service.getResponsibilityOptions(req.tenantId),
+    };
+  }
+
   @Put('current/assessments/:standardCode')
   @RequirePermissions('save:compliance:own-company')
   @ApiOperation({
@@ -51,6 +65,30 @@ export class ComplianceCycleController {
     return {
       detail: 'Estado del estándar actualizado correctamente.',
       data: await this.service.updateAssessment(
+        req.tenantId,
+        req.user.sub,
+        standardCode.toUpperCase(),
+        dto,
+      ),
+    };
+  }
+
+  @Put('current/assessments/:standardCode/responsibility')
+  @RequirePermissions('save:compliance:own-company')
+  @ApiOperation({
+    summary:
+      'Asignar la persona responsable y colaboradores de un estándar vigente',
+  })
+  @ApiOkResponse({ type: ComplianceCycleApiResponseDto })
+  async updateResponsibility(
+    @Param('standardCode') standardCode: string,
+    @Body() dto: UpdateStandardResponsibilityDto,
+    @Request() req: RequestWithUser,
+  ): Promise<ServicePayload<unknown>> {
+    if (!req.tenantId) throw new UnauthorizedException();
+    return {
+      detail: 'Responsables del estándar actualizados correctamente.',
+      data: await this.service.updateResponsibility(
         req.tenantId,
         req.user.sub,
         standardCode.toUpperCase(),

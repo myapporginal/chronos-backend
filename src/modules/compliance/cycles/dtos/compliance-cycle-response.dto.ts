@@ -26,6 +26,22 @@ class StandardAssessmentResponseDto {
   @ApiPropertyOptional({ type: String, format: 'date-time', nullable: true })
   reviewed_at!: Date | null;
   @ApiProperty({ type: String, format: 'date-time' }) updated_at!: Date;
+  @ApiPropertyOptional({
+    nullable: true,
+    example: {
+      primary: {
+        employee_id: 'df99e6de-af7a-4d41-9d60-bcd86eeb7c21',
+        name: 'Ana Pérez',
+      },
+      collaborators: [],
+      updated_at: '2026-12-18T15:00:00.000Z',
+    },
+  })
+  responsibility!: {
+    primary: { employee_id: string; name: string };
+    collaborators: Array<{ employee_id: string; name: string }>;
+    updated_at: Date;
+  } | null;
 }
 
 export class ComplianceCycleResponseDto {

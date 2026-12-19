@@ -1,4 +1,5 @@
 import { Company } from '@modules/organization-structure/companies/companies.entity';
+import { Employee } from '@modules/organization-structure/employees/employee.entity';
 import { ApplicabilityService } from '@modules/organization-structure/companies/services/applicability.service';
 import { DataSource, Repository } from 'typeorm';
 import { ComplianceCycleService } from './compliance-cycle.service';
@@ -6,6 +7,7 @@ import { ComplianceApplicabilityVersion } from './entities/compliance-applicabil
 import { ComplianceCycle } from './entities/compliance-cycle.entity';
 import { StandardAssessmentHistory } from './entities/standard-assessment-history.entity';
 import { StandardAssessment } from './entities/standard-assessment.entity';
+import { StandardResponsibilityHistory } from './entities/standard-responsibility-history.entity';
 import {
   StandardPreparationStatus,
   StandardSelfAssessmentStatus,
@@ -24,6 +26,9 @@ describe('ComplianceCycleService', () => {
   let versions: ComplianceApplicabilityVersion[];
   let assessments: StandardAssessment[];
   let history: StandardAssessmentHistory[];
+  let responsibilityHistory: StandardResponsibilityHistory[];
+  let employees: Employee[];
+  let employeeFind: jest.Mock;
   let service: ComplianceCycleService;
 
   beforeEach(() => {
@@ -31,6 +36,30 @@ describe('ComplianceCycleService', () => {
     versions = [];
     assessments = [];
     history = [];
+    responsibilityHistory = [];
+    employees = [
+      Object.assign(new Employee(), {
+        id: '11a041c5-25d0-466d-97c5-69807212e61f',
+        firstName: 'Ana',
+        lastName: 'Pérez',
+        isActive: true,
+        workCenter: { companyId: company.id },
+      }),
+      Object.assign(new Employee(), {
+        id: '860c1f7d-f290-4330-a25c-97112d722a8a',
+        firstName: 'Luis',
+        lastName: 'Rojas',
+        isActive: true,
+        workCenter: { companyId: company.id },
+      }),
+      Object.assign(new Employee(), {
+        id: 'd4bcce87-20b8-4892-8bcf-9c68b88ce9bd',
+        firstName: 'Marta',
+        lastName: 'Inactiva',
+        isActive: false,
+        workCenter: { companyId: company.id },
+      }),
+    ];
     company.employeeCount = 20;
     company.riskClass = 2;
 
@@ -42,7 +71,13 @@ describe('ComplianceCycleService', () => {
       });
 
     const cycleRepository = {
-      findOne: jest.fn(async () => cycle),
+      findOne: jest.fn(async ({ where }) =>
+        cycle &&
+        cycle.companyId === where.companyId &&
+        cycle.year === where.year
+          ? cycle
+          : null,
+      ),
       create: jest.fn((value) => Object.assign(new ComplianceCycle(), value)),
       save: jest.fn(async (value) => {
         cycle = stamp(value as ComplianceCycle);
@@ -100,6 +135,28 @@ describe('ComplianceCycleService', () => {
         return value;
       }),
     };
+    const responsibilityHistoryRepository = {
+      create: jest.fn((value) =>
+        Object.assign(new StandardResponsibilityHistory(), value),
+      ),
+      save: jest.fn(async (value) => {
+        responsibilityHistory.push(value as StandardResponsibilityHistory);
+        return value;
+      }),
+    };
+    employeeFind = jest.fn(async ({ where }) => {
+      const requestedIds = where.id?._value as string[] | undefined;
+      return employees.filter(
+        (employee) =>
+          (!requestedIds || requestedIds.includes(employee.id)) &&
+          employee.isActive === where.isActive &&
+          (!where.workCenter ||
+            employee.workCenter.companyId === where.workCenter.companyId),
+      );
+    });
+    const employeeRepository = {
+      find: employeeFind,
+    };
     const companyRepository = {
       findOne: jest.fn(async () => company),
     };
@@ -109,6 +166,9 @@ describe('ComplianceCycleService', () => {
         if (entity === ComplianceApplicabilityVersion) return versionRepository;
         if (entity === StandardAssessment) return assessmentRepository;
         if (entity === StandardAssessmentHistory) return historyRepository;
+        if (entity === StandardResponsibilityHistory)
+          return responsibilityHistoryRepository;
+        if (entity === Employee) return employeeRepository;
         throw new Error('Unexpected repository');
       }),
     };
@@ -121,6 +181,7 @@ describe('ComplianceCycleService', () => {
       cycleRepository as unknown as Repository<ComplianceCycle>,
       versionRepository as unknown as Repository<ComplianceApplicabilityVersion>,
       assessmentRepository as unknown as Repository<StandardAssessment>,
+      employeeRepository as unknown as Repository<Employee>,
       new ApplicabilityService(),
       dataSource as unknown as DataSource,
     );
@@ -225,5 +286,113 @@ describe('ComplianceCycleService', () => {
     expect(history[0].newSelfAssessmentStatus).toBe(
       StandardSelfAssessmentStatus.NOT_EVALUATED,
     );
+  });
+
+  it('assigns one active principal, optional collaborators and preserves change history', async () => {
+    await service.synchronizeCurrent(
+      company.id,
+      userId,
+      new Date('2026-03-10T14:00:00.000Z'),
+    );
+
+    const first = await service.updateResponsibility(
+      company.id,
+      userId,
+      'ART9-03',
+      {
+        primaryEmployeeId: employees[0].id,
+        collaboratorEmployeeIds: [employees[1].id],
+      },
+      new Date('2026-03-12T14:00:00.000Z'),
+    );
+
+    expect(
+      first.assessments.find((item) => item.standard_code === 'ART9-03')
+        ?.responsibility,
+    ).toEqual({
+      primary: {
+        employee_id: employees[0].id,
+        name: 'Ana Pérez',
+      },
+      collaborators: [
+        {
+          employee_id: employees[1].id,
+          name: 'Luis Rojas',
+        },
+      ],
+      updated_at: new Date('2026-03-12T14:00:00.000Z'),
+    });
+    expect(responsibilityHistory).toHaveLength(1);
+    expect(responsibilityHistory[0].previousPrimaryEmployeeId).toBeNull();
+    expect(responsibilityHistory[0].newPrimaryName).toBe('Ana Pérez');
+    expect(
+      assessments.find((item) => item.standardCode === 'ART9-03')?.version,
+    ).toBe(2);
+    expect(employeeFind).toHaveBeenCalledWith(
+      expect.objectContaining({ relations: { workCenter: true } }),
+    );
+
+    await service.updateResponsibility(
+      company.id,
+      userId,
+      'ART9-03',
+      {
+        primaryEmployeeId: employees[0].id,
+        collaboratorEmployeeIds: [employees[1].id],
+      },
+      new Date('2026-03-13T14:00:00.000Z'),
+    );
+
+    expect(responsibilityHistory).toHaveLength(1);
+  });
+
+  it('lists only active people from the authenticated company as assignment options', async () => {
+    employees.push(
+      Object.assign(new Employee(), {
+        id: 'df7fb722-0af2-4180-aa94-699dbb336c45',
+        firstName: 'Persona',
+        lastName: 'Externa',
+        isActive: true,
+        workCenter: { companyId: '8bfab00b-ddb5-4be4-ac14-3febcc971fe0' },
+      }),
+    );
+
+    await expect(service.getResponsibilityOptions(company.id)).resolves.toEqual(
+      [
+        { employee_id: employees[0].id, name: 'Ana Pérez' },
+        { employee_id: employees[1].id, name: 'Luis Rojas' },
+      ],
+    );
+  });
+
+  it('rejects inactive people and a principal repeated as collaborator', async () => {
+    await service.synchronizeCurrent(
+      company.id,
+      userId,
+      new Date('2026-03-10T14:00:00.000Z'),
+    );
+
+    await expect(
+      service.updateResponsibility(company.id, userId, 'ART9-04', {
+        primaryEmployeeId: employees[2].id,
+        collaboratorEmployeeIds: [],
+      }),
+    ).rejects.toThrow('Los datos enviados contienen errores');
+
+    await expect(
+      service.updateResponsibility(company.id, userId, 'ART9-04', {
+        primaryEmployeeId: employees[0].id,
+        collaboratorEmployeeIds: [employees[0].id],
+      }),
+    ).rejects.toThrow('Los datos enviados contienen errores');
+
+    employeeFind.mockClear();
+    await expect(
+      service.updateResponsibility(company.id, userId, 'ART9-04', {
+        primaryEmployeeId: employees[0].id,
+        collaboratorEmployeeIds: [employees[1].id, employees[1].id],
+      }),
+    ).rejects.toThrow('Los datos enviados contienen errores');
+    expect(employeeFind).not.toHaveBeenCalled();
   });
 });
