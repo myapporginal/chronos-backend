@@ -38,6 +38,9 @@ import { AnnualPlanAcceptance } from './annual-plan/entities/annual-plan-accepta
 import { AnnualPlanController } from './annual-plan/annual-plan.controller';
 import { AnnualPlanService } from './annual-plan/annual-plan.service';
 import { AnnualPlanSnapshotService } from './annual-plan/services/annual-plan-snapshot.service';
+import { StandardImprovementService } from './annual-plan/services/standard-improvement.service';
+import { ComplianceCycle } from './cycles/entities/compliance-cycle.entity';
+import { StandardAssessment } from './cycles/entities/standard-assessment.entity';
 import { MedicalEvaluation } from './medical-evaluations/entities/medical-evaluation.entity';
 import { MedicalEvaluationRevision } from './medical-evaluations/entities/medical-evaluation-revision.entity';
 import { MedicalEvaluationController } from './medical-evaluations/medical-evaluation.controller';
@@ -183,6 +186,8 @@ import { ComplianceDashboardService } from './dashboard/compliance-dashboard.ser
       AnnualPlan,
       AnnualPlanActivity,
       AnnualPlanAcceptance,
+      ComplianceCycle,
+      StandardAssessment,
       MedicalEvaluation,
       MedicalEvaluationRevision,
       ControlMeasure,
@@ -302,6 +307,7 @@ import { ComplianceDashboardService } from './dashboard/compliance-dashboard.ser
     TrainingAttendanceTokenService,
     AnnualPlanService,
     AnnualPlanSnapshotService,
+    StandardImprovementService,
     MedicalEvaluationService,
     WorkEventsService,
     WorkEventInvestigationsService,

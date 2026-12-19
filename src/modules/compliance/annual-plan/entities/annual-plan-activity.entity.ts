@@ -7,6 +7,7 @@ import { Column, Entity, JoinColumn, ManyToOne } from 'typeorm';
 import {
   PlanActivitySource,
   PlanActivityStatus,
+  StandardAssessmentSourceSnapshot,
 } from '../types/annual-plan.types';
 import { AnnualPlan } from './annual-plan.entity';
 
@@ -61,6 +62,9 @@ export class AnnualPlanActivity extends BaseEntity {
 
   @Column({ name: 'source_id', type: 'uuid', nullable: true })
   sourceId!: string | null;
+
+  @Column({ name: 'source_snapshot', type: 'jsonb', nullable: true })
+  sourceSnapshot!: StandardAssessmentSourceSnapshot | null;
 
   @Column({ name: 'created_by', type: 'uuid' })
   createdBy!: string;

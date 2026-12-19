@@ -80,3 +80,38 @@ export class IncorporateSuggestionDto {
   @MaxLength(180)
   responsibleName?: string;
 }
+
+export class UpsertStandardImprovementDto {
+  @ApiProperty({ example: 'Aprobar y divulgar la política de SST' })
+  @IsString()
+  @IsNotEmpty({ message: 'Describe la acción de mejora.' })
+  @MaxLength(180)
+  title!: string;
+
+  @ApiProperty({ example: 'Política firmada y comunicada a todas las sedes.' })
+  @IsString()
+  @IsNotEmpty({ message: 'Define la meta de la mejora.' })
+  @MaxLength(1000)
+  goal!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  @Expose({ name: 'responsible_employee_id' })
+  @IsUUID('4', { message: 'Selecciona una persona responsable válida.' })
+  responsibleEmployeeId!: string;
+
+  @ApiProperty({ example: 'Tiempo de gerencia y canales internos.' })
+  @IsString()
+  @IsNotEmpty({ message: 'Indica los recursos necesarios.' })
+  @MaxLength(1000)
+  resources!: string;
+
+  @ApiProperty({ type: String, format: 'date' })
+  @Expose({ name: 'start_date' })
+  @IsDateString({}, { message: 'La fecha inicial no es válida.' })
+  startDate!: string;
+
+  @ApiProperty({ type: String, format: 'date' })
+  @Expose({ name: 'due_date' })
+  @IsDateString({}, { message: 'La fecha límite no es válida.' })
+  dueDate!: string;
+}

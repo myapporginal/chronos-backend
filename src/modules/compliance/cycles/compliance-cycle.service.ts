@@ -478,6 +478,7 @@ export class ComplianceCycleService {
         this.toApplicabilityView(version),
       ),
       assessments: assessments.map((assessment) => ({
+        id: assessment.id,
         standard_code: assessment.standardCode,
         preparation_status: assessment.preparationStatus,
         self_assessment_status: assessment.selfAssessmentStatus,

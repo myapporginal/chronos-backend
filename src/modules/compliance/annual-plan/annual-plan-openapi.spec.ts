@@ -7,6 +7,7 @@ import {
   IncorporateSuggestionDto,
   UpsertAnnualPlanDto,
   UpsertPlanActivityDto,
+  UpsertStandardImprovementDto,
 } from './dtos/annual-plan.dto';
 import { AnnualPlanOverviewApiResponseDto } from './dtos/annual-plan-response.dto';
 
@@ -22,6 +23,7 @@ describe('Annual plan OpenAPI schemas', () => {
         UpsertAnnualPlanDto,
         UpsertPlanActivityDto,
         IncorporateSuggestionDto,
+        UpsertStandardImprovementDto,
         AnnualPlanOverviewApiResponseDto,
       ].forEach((model) => factory.exploreModelSchema(model, schemas)),
     ).not.toThrow();

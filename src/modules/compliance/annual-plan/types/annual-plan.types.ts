@@ -17,6 +17,14 @@ export enum PlanActivitySource {
   CONTROL_MEASURE = 'control_measure',
   INVESTIGATION_ACTION = 'investigation_action',
   MANAGEMENT_REVIEW_DECISION = 'management_review_decision',
+  STANDARD_ASSESSMENT = 'standard_assessment',
+}
+
+export interface StandardAssessmentSourceSnapshot {
+  standardCode: string;
+  assessmentVersion: number;
+  finding: string;
+  reviewedAt: string;
 }
 
 export const ANNUAL_PLAN_DECLARATION_VERSION = 'annual-plan-v1';

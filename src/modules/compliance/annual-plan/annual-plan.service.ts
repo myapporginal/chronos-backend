@@ -37,6 +37,10 @@ import {
 import { AnnualPlanAcceptance } from './entities/annual-plan-acceptance.entity';
 import { AnnualPlanActivity } from './entities/annual-plan-activity.entity';
 import { AnnualPlan } from './entities/annual-plan.entity';
+import {
+  openAnnualPlanRevision,
+  validateAnnualPlanActivityDates,
+} from './services/annual-plan-activity-policy';
 import { evaluateAnnualPlan } from './services/annual-plan-evaluator';
 import { AnnualPlanSnapshotService } from './services/annual-plan-snapshot.service';
 import {
@@ -261,7 +265,7 @@ export class AnnualPlanService {
           createdBy: userId,
           updatedBy: userId,
         });
-      } else this.openRevision(plan, userId);
+      } else openAnnualPlanRevision(plan, userId);
       plan.generalObjective = dto.generalObjective.trim();
       plan.generalGoal = dto.generalGoal.trim();
       plan.updatedBy = userId;
@@ -278,7 +282,7 @@ export class AnnualPlanService {
     dto: UpsertPlanActivityDto,
   ) {
     const plan = await this.requirePlan(companyId, year);
-    this.validateActivityDates(year, dto.startDate, dto.dueDate);
+    validateAnnualPlanActivityDates(year, dto.startDate, dto.dueDate);
     await this.validateResponsible(companyId, dto.responsibleEmployeeId);
     await this.dataSource.transaction(async (manager) => {
       const plans = manager.getRepository(AnnualPlan);
@@ -287,7 +291,7 @@ export class AnnualPlanService {
         where: { id: plan.id },
         lock: { mode: 'pessimistic_write' },
       });
-      this.openRevision(lockedPlan, userId);
+      openAnnualPlanRevision(lockedPlan, userId);
       await plans.save(lockedPlan);
       const existing = await activities.findOne({
         where: { id: activityId, planId: plan.id, companyId },
@@ -380,7 +384,7 @@ export class AnnualPlanService {
         where: { id: plan.id },
         lock: { mode: 'pessimistic_write' },
       });
-      this.openRevision(lockedPlan, userId);
+      openAnnualPlanRevision(lockedPlan, userId);
       await plans.save(lockedPlan);
       const activity = await manager.getRepository(AnnualPlanActivity).save(
         manager.getRepository(AnnualPlanActivity).create({
@@ -451,7 +455,7 @@ export class AnnualPlanService {
           where: { id: activity.planId },
           lock: { mode: 'pessimistic_write' },
         });
-        this.openRevision(plan, userId);
+        openAnnualPlanRevision(plan, userId);
         await plans.save(plan);
       },
     });
@@ -566,14 +570,6 @@ export class AnnualPlanService {
     return plan;
   }
 
-  private openRevision(plan: AnnualPlan, userId: string): void {
-    if (plan.status === AnnualPlanStatus.ACCEPTED) {
-      plan.currentVersion += 1;
-      plan.status = AnnualPlanStatus.DRAFT;
-    }
-    plan.updatedBy = userId;
-  }
-
   private validateYear(year: number): number {
     const currentYear = new Date().getFullYear();
     if (!Number.isInteger(year) || year < 2000 || year > currentYear + 1) {
@@ -585,26 +581,6 @@ export class AnnualPlanService {
       ]);
     }
     return year;
-  }
-
-  private validateActivityDates(
-    year: number,
-    startDate: string,
-    dueDate: string,
-  ): void {
-    if (
-      startDate > dueDate ||
-      !startDate.startsWith(`${year}-`) ||
-      !dueDate.startsWith(`${year}-`)
-    ) {
-      throw new ValidationException([
-        {
-          field: 'due_date',
-          message:
-            'Las fechas deben estar ordenadas y pertenecer al año del plan.',
-        },
-      ]);
-    }
   }
 
   private async validateResponsible(
@@ -825,6 +801,14 @@ export class AnnualPlanService {
             completion_date: activity.completionDate,
             source: activity.source,
             source_id: activity.sourceId,
+            source_snapshot: activity.sourceSnapshot
+              ? {
+                  standard_code: activity.sourceSnapshot.standardCode,
+                  assessment_version: activity.sourceSnapshot.assessmentVersion,
+                  finding: activity.sourceSnapshot.finding,
+                  reviewed_at: activity.sourceSnapshot.reviewedAt,
+                }
+              : null,
             is_overdue: overdue.has(activity.id),
             evidence: evidence
               ? {

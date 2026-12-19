@@ -39,8 +39,10 @@ import {
   IncorporateSuggestionDto,
   UpsertAnnualPlanDto,
   UpsertPlanActivityDto,
+  UpsertStandardImprovementDto,
 } from './dtos/annual-plan.dto';
 import { AnnualPlanOverviewApiResponseDto } from './dtos/annual-plan-response.dto';
+import { StandardImprovementService } from './services/standard-improvement.service';
 import { PlanActivitySource } from './types/annual-plan.types';
 
 const ALLOWED_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
@@ -49,7 +51,10 @@ const ALLOWED_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
 @ApiTags('Cumplimiento - Plan Anual de Trabajo')
 @ApiBearerAuth()
 export class AnnualPlanController {
-  constructor(private readonly service: AnnualPlanService) {}
+  constructor(
+    private readonly service: AnnualPlanService,
+    private readonly improvements: StandardImprovementService,
+  ) {}
 
   @Get(':year')
   @RequirePermissions('view:compliance:own-company')
@@ -138,6 +143,33 @@ export class AnnualPlanController {
         sourceId,
         dto,
       ),
+    };
+  }
+
+  @Put(':year/improvements/:standardCode')
+  @RequirePermissions('save:compliance:own-company')
+  @ApiOperation({
+    summary:
+      'Crear o actualizar la mejora vinculada a una autoevaluación no conforme',
+  })
+  @ApiOkResponse({ type: AnnualPlanOverviewApiResponseDto })
+  async upsertStandardImprovement(
+    @Param('year', ParseIntPipe) year: number,
+    @Param('standardCode') standardCode: string,
+    @Body() dto: UpsertStandardImprovementDto,
+    @Request() req: RequestWithUser,
+  ): Promise<ServicePayload<unknown>> {
+    if (!req.tenantId) throw new UnauthorizedException();
+    await this.improvements.upsert(
+      req.tenantId,
+      req.user.sub,
+      year,
+      standardCode.toUpperCase(),
+      dto,
+    );
+    return {
+      detail: 'Mejora vinculada al Plan Anual correctamente.',
+      data: await this.service.getOverview(req.tenantId, req.user.sub, year),
     };
   }
 

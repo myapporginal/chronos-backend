@@ -31,6 +31,16 @@ class AnnualPlanActivityDto {
   @ApiProperty({ enum: PlanActivitySource }) source!: PlanActivitySource;
   @ApiPropertyOptional({ format: 'uuid', nullable: true })
   source_id!: string | null;
+  @ApiPropertyOptional({
+    nullable: true,
+    example: {
+      standard_code: 'ART9-07',
+      assessment_version: 3,
+      finding: 'La política aún no tiene aprobación firmada.',
+      reviewed_at: '2026-12-19T15:00:00.000Z',
+    },
+  })
+  source_snapshot!: object | null;
   @ApiProperty() is_overdue!: boolean;
   @ApiPropertyOptional({ type: AnnualPlanEvidenceDto, nullable: true })
   evidence!: AnnualPlanEvidenceDto | null;
@@ -43,6 +53,7 @@ class AnnualPlanSuggestionDto {
       PlanActivitySource.PRIORITY_RISK,
       PlanActivitySource.CONTROL_MEASURE,
       PlanActivitySource.INVESTIGATION_ACTION,
+      PlanActivitySource.STANDARD_ASSESSMENT,
     ],
   })
   source!: string;

@@ -17,6 +17,7 @@ class ApplicabilityVersionResponseDto {
 }
 
 class StandardAssessmentResponseDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() standard_code!: string;
   @ApiProperty({ enum: StandardPreparationStatus })
   preparation_status!: StandardPreparationStatus;
