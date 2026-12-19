@@ -1,4 +1,5 @@
 import { NotFoundException } from '@common/exceptions/not-found.exception';
+import { ValidationException } from '@common/exceptions/validation.exception';
 import { PrivateStoragePort } from '@modules/compliance/storage/private-storage.port';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -19,6 +20,10 @@ import {
   extensionForEvidenceMime,
   validateEvidenceFile,
 } from './services/evidence-file-policy';
+import {
+  evaluateEvidenceVigency,
+  validateEvidenceVigency,
+} from './services/evidence-vigency-policy';
 import {
   EvidenceFile,
   EvidenceSensitivity,
@@ -105,6 +110,11 @@ export class EvidenceService {
               slotHash,
               currentVersionId: null,
               currentContentHash: null,
+              validFrom: null,
+              validUntil: null,
+              reviewDueOn: null,
+              validitySource: null,
+              warningDays: 30,
               metadata: input.documentMetadata ?? {},
               createdBy: input.actorId,
               updatedBy: input.actorId,
@@ -312,6 +322,70 @@ export class EvidenceService {
     });
   }
 
+  async updateDocumentVigency(input: {
+    companyId: string;
+    actorId: string;
+    documentId: string;
+    allowedTargetTypes: EvidenceTargetType[];
+    validFrom: string | null;
+    validUntil: string | null;
+    reviewDueOn: string | null;
+    validitySource: string | null;
+    warningDays: number;
+  }) {
+    const configuration = {
+      validFrom: input.validFrom,
+      validUntil: input.validUntil,
+      reviewDueOn: input.reviewDueOn,
+      source: input.validitySource?.trim() || null,
+      warningDays: input.warningDays,
+    };
+    const errors = validateEvidenceVigency(configuration);
+    if (errors.length > 0) throw new ValidationException(errors);
+
+    const document = await this.documentRepository.findOne({
+      where: { id: input.documentId, companyId: input.companyId },
+      relations: { links: true },
+    });
+    const isAllowed = document?.links.some(
+      (link) =>
+        link.standardCode !== null &&
+        input.allowedTargetTypes.includes(link.targetType),
+    );
+    if (
+      !document ||
+      !isAllowed ||
+      document.sensitivity === EvidenceSensitivity.MEDICAL
+    ) {
+      throw new NotFoundException();
+    }
+
+    document.validFrom = configuration.validFrom;
+    document.validUntil = configuration.validUntil;
+    document.reviewDueOn = configuration.reviewDueOn;
+    document.validitySource = configuration.source;
+    document.warningDays = configuration.warningDays;
+    document.updatedBy = input.actorId;
+    await this.documentRepository.save(document);
+    await this.auditRepository.save(
+      this.auditRepository.create({
+        id: randomUUID(),
+        companyId: input.companyId,
+        actorId: input.actorId,
+        action: 'evidence.vigency.updated',
+        entityType: 'evidence_document',
+        entityId: document.id,
+        safeSummary: {
+          valid_from: document.validFrom,
+          valid_until: document.validUntil,
+          review_due_on: document.reviewDueOn,
+          warning_days: document.warningDays,
+        },
+      }),
+    );
+    return this.vigencyView(document);
+  }
+
   async addDocumentVersion(
     companyId: string,
     actorId: string,
@@ -445,6 +519,7 @@ export class EvidenceService {
       targetId: target.id,
       contextKey: target.contextKey ?? null,
       standardCodes,
+      ...this.vigencyView(document),
     };
   }
 
@@ -471,6 +546,30 @@ export class EvidenceService {
           .filter((code): code is string => Boolean(code)),
       ),
       uploadedByName: uploaderName,
+    };
+  }
+
+  private vigencyView(document: EvidenceDocument) {
+    const vigency = evaluateEvidenceVigency(
+      {
+        validUntil: document.validUntil ?? null,
+        reviewDueOn: document.reviewDueOn ?? null,
+        warningDays: document.warningDays ?? 30,
+      },
+      new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Bogota',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date()),
+    );
+    return {
+      validFrom: document.validFrom ?? null,
+      validUntil: document.validUntil ?? null,
+      reviewDueOn: document.reviewDueOn ?? null,
+      validitySource: document.validitySource ?? null,
+      warningDays: document.warningDays ?? 30,
+      vigency,
     };
   }
 }

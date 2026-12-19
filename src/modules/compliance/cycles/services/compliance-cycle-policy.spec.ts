@@ -55,6 +55,31 @@ describe('compliance cycle policy', () => {
     expect(hasApplicabilityChanged(snapshot, { ...snapshot })).toBe(false);
   });
 
+  it('detects each applicability field independently', () => {
+    const snapshot = {
+      employeeCount: 20,
+      riskClass: 2,
+      applicableArticle: 9,
+      applicableStandardCount: 21,
+    };
+
+    expect(
+      hasApplicabilityChanged(snapshot, { ...snapshot, employeeCount: 21 }),
+    ).toBe(true);
+    expect(
+      hasApplicabilityChanged(snapshot, { ...snapshot, riskClass: 3 }),
+    ).toBe(true);
+    expect(
+      hasApplicabilityChanged(snapshot, { ...snapshot, applicableArticle: 16 }),
+    ).toBe(true);
+    expect(
+      hasApplicabilityChanged(snapshot, {
+        ...snapshot,
+        applicableStandardCount: 60,
+      }),
+    ).toBe(true);
+  });
+
   it('requires a justification when the self-assessment is not applicable', () => {
     expect(() =>
       normalizeAssessmentUpdate(
@@ -81,7 +106,38 @@ describe('compliance cycle policy', () => {
       normalizeAssessmentUpdate({
         selfAssessmentStatus: StandardSelfAssessmentStatus.COMPLIANT,
         observation: '  Revisado con el responsable.  ',
+        evidenceVersionIds: ['version-1'],
       }).observation,
     ).toBe('Revisado con el responsable.');
+  });
+
+  it('requires selected evidence to declare full compliance', () => {
+    expect(() =>
+      normalizeAssessmentUpdate({
+        selfAssessmentStatus: StandardSelfAssessmentStatus.COMPLIANT,
+        observation: null,
+        evidenceVersionIds: [],
+      }),
+    ).toThrow(ValidationException);
+  });
+
+  it('requires an explanation when the result is non-compliant', () => {
+    expect(() =>
+      normalizeAssessmentUpdate({
+        selfAssessmentStatus: StandardSelfAssessmentStatus.NON_COMPLIANT,
+        observation: '   ',
+        evidenceVersionIds: [],
+      }),
+    ).toThrow(ValidationException);
+  });
+
+  it('normalizes duplicate evidence versions before saving the decision', () => {
+    expect(
+      normalizeAssessmentUpdate({
+        selfAssessmentStatus: StandardSelfAssessmentStatus.COMPLIANT,
+        observation: null,
+        evidenceVersionIds: ['version-1', 'version-1', 'version-2'],
+      }).evidenceVersionIds,
+    ).toEqual(['version-1', 'version-2']);
   });
 });

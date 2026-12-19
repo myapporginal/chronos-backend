@@ -49,33 +49,57 @@ export function normalizeAssessmentUpdate(
   allowsNotApplicable = false,
 ): AssessmentUpdate {
   const observation = update.observation?.trim() || null;
+  const evidenceVersionIds = update.evidenceVersionIds
+    ? [...new Set(update.evidenceVersionIds)]
+    : [];
+  const error = assessmentValidationError(
+    update.selfAssessmentStatus,
+    observation,
+    evidenceVersionIds,
+    allowsNotApplicable,
+  );
 
+  if (error) throw new ValidationException([error]);
+  return { ...update, observation, evidenceVersionIds };
+}
+
+function assessmentValidationError(
+  status: StandardSelfAssessmentStatus,
+  observation: string | null,
+  evidenceVersionIds: string[],
+  allowsNotApplicable: boolean,
+): { field: string; message: string } | null {
   if (
-    update.selfAssessmentStatus ===
-      StandardSelfAssessmentStatus.NOT_APPLICABLE &&
+    status === StandardSelfAssessmentStatus.NOT_APPLICABLE &&
     !allowsNotApplicable
   ) {
-    throw new ValidationException([
-      {
-        field: 'self_assessment_status',
-        message:
-          'Los estándares exigibles del Artículo 9 no admiten la opción “No aplica”.',
-      },
-    ]);
+    return {
+      field: 'self_assessment_status',
+      message:
+        'Los estándares exigibles del Artículo 9 no admiten la opción “No aplica”.',
+    };
   }
-
   if (
-    update.selfAssessmentStatus ===
-      StandardSelfAssessmentStatus.NOT_APPLICABLE &&
-    !observation
+    status === StandardSelfAssessmentStatus.COMPLIANT &&
+    evidenceVersionIds.length === 0
   ) {
-    throw new ValidationException([
-      {
-        field: 'observation',
-        message: 'Explica por qué el estándar no aplica antes de guardar.',
-      },
-    ]);
+    return {
+      field: 'evidence_version_ids',
+      message:
+        'Selecciona al menos una evidencia que sustente el cumplimiento.',
+    };
   }
-
-  return { ...update, observation };
+  if (status === StandardSelfAssessmentStatus.NON_COMPLIANT && !observation) {
+    return {
+      field: 'observation',
+      message: 'Explica qué falta para cumplir antes de guardar.',
+    };
+  }
+  if (status === StandardSelfAssessmentStatus.NOT_APPLICABLE && !observation) {
+    return {
+      field: 'observation',
+      message: 'Explica por qué el estándar no aplica antes de guardar.',
+    };
+  }
+  return null;
 }

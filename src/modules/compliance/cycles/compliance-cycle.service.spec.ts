@@ -1,6 +1,13 @@
 import { Company } from '@modules/organization-structure/companies/companies.entity';
 import { Employee } from '@modules/organization-structure/employees/employee.entity';
 import { ApplicabilityService } from '@modules/organization-structure/companies/services/applicability.service';
+import { EvidenceDocument } from '@modules/evidence/entities/evidence-document.entity';
+import { EvidenceLink } from '@modules/evidence/entities/evidence-link.entity';
+import { EvidenceVersion } from '@modules/evidence/entities/evidence-version.entity';
+import {
+  EvidenceSensitivity,
+  EvidenceTargetType,
+} from '@modules/evidence/types/evidence.types';
 import { DataSource, Repository } from 'typeorm';
 import { ComplianceCycleService } from './compliance-cycle.service';
 import { ComplianceApplicabilityVersion } from './entities/compliance-applicability-version.entity';
@@ -27,6 +34,8 @@ describe('ComplianceCycleService', () => {
   let assessments: StandardAssessment[];
   let history: StandardAssessmentHistory[];
   let responsibilityHistory: StandardResponsibilityHistory[];
+  let evidenceVersions: EvidenceVersion[];
+  let evidenceLinks: EvidenceLink[];
   let employees: Employee[];
   let employeeFind: jest.Mock;
   let service: ComplianceCycleService;
@@ -37,6 +46,44 @@ describe('ComplianceCycleService', () => {
     assessments = [];
     history = [];
     responsibilityHistory = [];
+    const evidenceDocument = Object.assign(new EvidenceDocument(), {
+      id: '90bfbc95-d264-4892-b41a-89c64edbf284',
+      companyId: company.id,
+      validityYear: 2026,
+      classification: 'signed_policy',
+      sensitivity: EvidenceSensitivity.INTERNAL,
+      currentVersionId: '8fd2c871-c747-4de7-8ac8-6ac642ab7627',
+      currentContentHash: 'a'.repeat(64),
+      validFrom: '2026-01-01',
+      validUntil: '2026-12-31',
+      reviewDueOn: null,
+      validitySource: 'Documento aprobado',
+      warningDays: 30,
+      links: [],
+    });
+    evidenceLinks = [
+      Object.assign(new EvidenceLink(), {
+        id: 'bda94f55-f400-4871-b7d5-c4bc7eb10d73',
+        companyId: company.id,
+        documentId: evidenceDocument.id,
+        standardCode: 'ART9-07',
+        targetType: EvidenceTargetType.SST_POLICY_VERSION,
+        targetId: '6064b089-272c-435a-9ea5-e938bca853ee',
+        contextKey: null,
+        document: evidenceDocument,
+      }),
+    ];
+    evidenceDocument.links = evidenceLinks;
+    evidenceVersions = [
+      Object.assign(new EvidenceVersion(), {
+        id: evidenceDocument.currentVersionId,
+        documentId: evidenceDocument.id,
+        versionNumber: 2,
+        originalName: 'politica-firmada.pdf',
+        contentHash: 'a'.repeat(64),
+        document: evidenceDocument,
+      }),
+    ];
     employees = [
       Object.assign(new Employee(), {
         id: '11a041c5-25d0-466d-97c5-69807212e61f',
@@ -144,6 +191,17 @@ describe('ComplianceCycleService', () => {
         return value;
       }),
     };
+    const evidenceVersionRepository = {
+      find: jest.fn(async ({ where }) => {
+        const requestedIds = where.id?._value as string[] | undefined;
+        return evidenceVersions.filter((version) =>
+          requestedIds?.includes(version.id),
+        );
+      }),
+    };
+    const evidenceLinkRepository = {
+      find: jest.fn(async () => evidenceLinks),
+    };
     employeeFind = jest.fn(async ({ where }) => {
       const requestedIds = where.id?._value as string[] | undefined;
       return employees.filter(
@@ -169,6 +227,8 @@ describe('ComplianceCycleService', () => {
         if (entity === StandardResponsibilityHistory)
           return responsibilityHistoryRepository;
         if (entity === Employee) return employeeRepository;
+        if (entity === EvidenceVersion) return evidenceVersionRepository;
+        if (entity === EvidenceLink) return evidenceLinkRepository;
         throw new Error('Unexpected repository');
       }),
     };
@@ -182,6 +242,8 @@ describe('ComplianceCycleService', () => {
       versionRepository as unknown as Repository<ComplianceApplicabilityVersion>,
       assessmentRepository as unknown as Repository<StandardAssessment>,
       employeeRepository as unknown as Repository<Employee>,
+      evidenceVersionRepository as unknown as Repository<EvidenceVersion>,
+      evidenceLinkRepository as unknown as Repository<EvidenceLink>,
       new ApplicabilityService(),
       dataSource as unknown as DataSource,
     );
@@ -256,6 +318,60 @@ describe('ComplianceCycleService', () => {
     expect(history[0].previousPreparationStatus).toBe(
       StandardPreparationStatus.NOT_STARTED,
     );
+  });
+
+  it('freezes the exact evidence version selected for a compliant assessment', async () => {
+    await service.synchronizeCurrent(
+      company.id,
+      userId,
+      new Date('2026-03-10T14:00:00.000Z'),
+    );
+
+    const result = await service.updateAssessment(
+      company.id,
+      userId,
+      'ART9-07',
+      {
+        selfAssessmentStatus: StandardSelfAssessmentStatus.COMPLIANT,
+        observation: 'Revisión completada.',
+        evidenceVersionIds: [evidenceVersions[0].id],
+      },
+      new Date('2026-03-11T14:00:00.000Z'),
+    );
+
+    expect(
+      result.assessments.find((item) => item.standard_code === 'ART9-07')
+        ?.selected_evidence,
+    ).toEqual([
+      {
+        version_id: evidenceVersions[0].id,
+        document_id: evidenceVersions[0].documentId,
+        original_name: 'politica-firmada.pdf',
+        version: 2,
+        content_hash: 'a'.repeat(64),
+        classification: 'signed_policy',
+      },
+    ]);
+    expect(history[0].newSelectedEvidence).toEqual(
+      assessments.find((item) => item.standardCode === 'ART9-07')
+        ?.selectedEvidence,
+    );
+  });
+
+  it('rejects evidence that is not linked to the assessed standard', async () => {
+    await service.synchronizeCurrent(
+      company.id,
+      userId,
+      new Date('2026-03-10T14:00:00.000Z'),
+    );
+
+    await expect(
+      service.updateAssessment(company.id, userId, 'ART9-08', {
+        selfAssessmentStatus: StandardSelfAssessmentStatus.COMPLIANT,
+        observation: null,
+        evidenceVersionIds: [evidenceVersions[0].id],
+      }),
+    ).rejects.toThrow('Los datos enviados contienen errores');
   });
 
   it('synchronizes preparation calculated by the modules and keeps its history', async () => {

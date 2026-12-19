@@ -1,6 +1,15 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Expose } from 'class-transformer';
-import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
+  IsEnum,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
 import { StandardSelfAssessmentStatus } from '../types/compliance-cycle.types';
 
 export class UpdateStandardAssessmentDto {
@@ -16,4 +25,12 @@ export class UpdateStandardAssessmentDto {
   @IsString()
   @MaxLength(2000)
   observation?: string | null;
+
+  @ApiProperty({ type: [String], format: 'uuid', maxItems: 50 })
+  @Expose({ name: 'evidence_version_ids' })
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  evidenceVersionIds: string[] = [];
 }

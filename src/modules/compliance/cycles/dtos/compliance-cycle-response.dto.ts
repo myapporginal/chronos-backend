@@ -26,6 +26,42 @@ class StandardAssessmentResponseDto {
   @ApiPropertyOptional({ type: String, format: 'date-time', nullable: true })
   reviewed_at!: Date | null;
   @ApiProperty({ type: String, format: 'date-time' }) updated_at!: Date;
+  @ApiProperty({
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: {
+        version_id: { type: 'string', format: 'uuid' },
+        document_id: { type: 'string', format: 'uuid' },
+        original_name: { type: 'string' },
+        version: { type: 'number' },
+        content_hash: { type: 'string' },
+        classification: { type: 'string' },
+      },
+    },
+  })
+  selected_evidence!: Array<{
+    version_id: string;
+    document_id: string;
+    original_name: string;
+    version: number;
+    content_hash: string;
+    classification: string;
+  }>;
+  @ApiProperty({
+    example: {
+      overdue_count: 0,
+      due_soon_count: 1,
+      without_expiry_count: 2,
+      nearest_due_on: '2026-12-31',
+    },
+  })
+  evidence_vigency!: {
+    overdue_count: number;
+    due_soon_count: number;
+    without_expiry_count: number;
+    nearest_due_on: string | null;
+  };
   @ApiPropertyOptional({
     nullable: true,
     example: {

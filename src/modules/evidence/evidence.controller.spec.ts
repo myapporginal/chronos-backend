@@ -116,6 +116,17 @@ describe('EvidenceController', () => {
       contextKey: null,
       standardCodes: ['ART9-08'],
       uploadedByName: 'Ana Responsable',
+      validFrom: null,
+      validUntil: null,
+      reviewDueOn: null,
+      validitySource: null,
+      warningDays: 30,
+      vigency: {
+        state: 'without_expiry',
+        kind: null,
+        dueOn: null,
+        daysRemaining: null,
+      },
     };
   }
 });

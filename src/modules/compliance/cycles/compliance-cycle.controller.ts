@@ -13,6 +13,7 @@ import { ComplianceCycleService } from './compliance-cycle.service';
 import { ComplianceCycleApiResponseDto } from './dtos/compliance-cycle-response.dto';
 import { UpdateStandardAssessmentDto } from './dtos/update-standard-assessment.dto';
 import { UpdateStandardResponsibilityDto } from './dtos/update-standard-responsibility.dto';
+import { allowedEvidenceTargetTypes } from '@modules/evidence/services/evidence-access-policy';
 
 @Controller({ path: 'compliance/cycles', version: '1' })
 @ApiTags('Cumplimiento - Ciclos y autoevaluación')
@@ -69,6 +70,8 @@ export class ComplianceCycleController {
         req.user.sub,
         standardCode.toUpperCase(),
         dto,
+        new Date(),
+        allowedEvidenceTargetTypes(req.user.scopes ?? []),
       ),
     };
   }

@@ -13,6 +13,7 @@ import {
 import {
   StandardPreparationStatus,
   StandardResponsibilityPersonSnapshot,
+  SelectedEvidenceSnapshot,
   StandardSelfAssessmentStatus,
 } from '../types/compliance-cycle.types';
 import { ComplianceCycle } from './compliance-cycle.entity';
@@ -60,6 +61,13 @@ export class StandardAssessment extends BaseEntity {
 
   @Column({ type: 'int', default: 1 })
   version!: number;
+
+  @Column({
+    name: 'selected_evidence',
+    type: 'jsonb',
+    default: () => "'[]'::jsonb",
+  })
+  selectedEvidence!: SelectedEvidenceSnapshot[];
 
   @Column({ name: 'responsible_employee_id', type: 'uuid', nullable: true })
   responsibleEmployeeId!: string | null;

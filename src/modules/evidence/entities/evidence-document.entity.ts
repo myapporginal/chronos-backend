@@ -34,6 +34,26 @@ export class EvidenceDocument extends BaseEntity {
   })
   currentContentHash!: string | null;
 
+  @Column({ name: 'valid_from', type: 'date', nullable: true })
+  validFrom!: string | null;
+
+  @Column({ name: 'valid_until', type: 'date', nullable: true })
+  validUntil!: string | null;
+
+  @Column({ name: 'review_due_on', type: 'date', nullable: true })
+  reviewDueOn!: string | null;
+
+  @Column({
+    name: 'validity_source',
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+  })
+  validitySource!: string | null;
+
+  @Column({ name: 'warning_days', type: 'smallint', default: 30 })
+  warningDays!: number;
+
   @Column({ type: 'jsonb', default: () => "'{}'::jsonb" })
   metadata!: Record<string, unknown>;
 

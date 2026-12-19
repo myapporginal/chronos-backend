@@ -144,10 +144,11 @@ describe('EvidenceService', () => {
     expect(documents).toHaveLength(2);
     expect(articleThree.documentId).not.toBe(articleNine.documentId);
     expect(versions.map((version) => version.versionNumber)).toEqual([1, 1]);
-    expect(links.filter((link) => link.standardCode).map((link) => link.standardCode)).toEqual([
-      'ART3-01',
-      'ART9-01',
-    ]);
+    expect(
+      links
+        .filter((link) => link.standardCode)
+        .map((link) => link.standardCode),
+    ).toEqual(['ART3-01', 'ART9-01']);
   });
 
   it('rejects a download from another company and does not read the file', async () => {
@@ -244,6 +245,39 @@ describe('EvidenceService', () => {
     ).resolves.toEqual(
       expect.objectContaining({ content: expect.any(Buffer) }),
     );
+  });
+
+  it('configures an authorized evidence deadline without replacing its file version', async () => {
+    const saved = await service.createStandardEvidence({
+      companyId,
+      actorId,
+      standardCode: 'ART9-07',
+      validityYear: 2026,
+      classification: 'signed_policy',
+      file: pdfFile('policy.pdf', 'signed'),
+    });
+
+    const result = await service.updateDocumentVigency({
+      companyId,
+      actorId,
+      documentId: saved.documentId,
+      allowedTargetTypes: [EvidenceTargetType.STANDARD],
+      validFrom: '2026-01-01',
+      validUntil: '2027-01-10',
+      reviewDueOn: null,
+      validitySource: 'Documento aprobado por la empresa',
+      warningDays: 30,
+    });
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        validUntil: '2027-01-10',
+        validitySource: 'Documento aprobado por la empresa',
+        vigency: expect.objectContaining({ state: 'due_soon' }),
+      }),
+    );
+    expect(versions).toHaveLength(1);
+    expect(audits.at(-1)?.action).toBe('evidence.vigency.updated');
   });
 });
 

@@ -63,4 +63,15 @@ export interface EvidenceVersionView {
   contextKey: string | null;
   standardCodes: string[];
   uploadedByName?: string;
+  validFrom: string | null;
+  validUntil: string | null;
+  reviewDueOn: string | null;
+  validitySource: string | null;
+  warningDays: number;
+  vigency: {
+    state: string;
+    kind: string | null;
+    dueOn: string | null;
+    daysRemaining: number | null;
+  };
 }

@@ -26,6 +26,16 @@ export interface ApplicabilitySnapshot {
 export interface AssessmentUpdate {
   selfAssessmentStatus: StandardSelfAssessmentStatus;
   observation?: string | null;
+  evidenceVersionIds?: string[];
+}
+
+export interface SelectedEvidenceSnapshot {
+  versionId: string;
+  documentId: string;
+  originalName: string;
+  version: number;
+  contentHash: string;
+  classification: string;
 }
 
 export interface StandardResponsibilityPersonSnapshot {

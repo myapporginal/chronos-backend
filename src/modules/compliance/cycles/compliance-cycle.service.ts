@@ -2,6 +2,14 @@ import { NotFoundException } from '@common/exceptions/not-found.exception';
 import { ValidationException } from '@common/exceptions/validation.exception';
 import { Company } from '@modules/organization-structure/companies/companies.entity';
 import { Employee } from '@modules/organization-structure/employees/employee.entity';
+import { EvidenceLink } from '@modules/evidence/entities/evidence-link.entity';
+import { EvidenceVersion } from '@modules/evidence/entities/evidence-version.entity';
+import { allowedEvidenceTargetTypes } from '@modules/evidence/services/evidence-access-policy';
+import { summarizeEvidenceVigencies } from '@modules/evidence/services/evidence-vigency-policy';
+import {
+  EvidenceSensitivity,
+  EvidenceTargetType,
+} from '@modules/evidence/types/evidence.types';
 import { ApplicabilityService } from '@modules/organization-structure/companies/services/applicability.service';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -22,10 +30,12 @@ import {
 } from './services/compliance-cycle-policy';
 import {
   ApplicabilitySnapshot,
+  AssessmentUpdate,
   ComplianceCycleStatus,
   StandardPreparationStatus,
   StandardResponsibilityPersonSnapshot,
   StandardResponsibilityUpdate,
+  SelectedEvidenceSnapshot,
   StandardSelfAssessmentStatus,
 } from './types/compliance-cycle.types';
 
@@ -42,6 +52,10 @@ export class ComplianceCycleService {
     private readonly assessmentRepository: Repository<StandardAssessment>,
     @InjectRepository(Employee)
     private readonly employeeRepository: Repository<Employee>,
+    @InjectRepository(EvidenceVersion)
+    private readonly evidenceVersionRepository: Repository<EvidenceVersion>,
+    @InjectRepository(EvidenceLink)
+    private readonly evidenceLinkRepository: Repository<EvidenceLink>,
     private readonly applicabilityService: ApplicabilityService,
     private readonly dataSource: DataSource,
   ) {}
@@ -159,6 +173,7 @@ export class ComplianceCycleService {
         reviewedAt: null,
         updatedBy: userId,
         version: 1,
+        selectedEvidence: [],
         responsibleEmployeeId: null,
         responsibleNameSnapshot: null,
         responsibilityCollaborators: [],
@@ -175,11 +190,19 @@ export class ComplianceCycleService {
     standardCode: string,
     dto: UpdateStandardAssessmentDto,
     now = new Date(),
+    allowedTargetTypes = allowedEvidenceTargetTypes([]),
   ) {
     this.requireArticleNineStandard(standardCode);
     const normalized = normalizeAssessmentUpdate(dto);
     const year = Number(dateInColombia(now).slice(0, 4));
     const cycle = await this.requireArticleNineCycle(companyId, year);
+    const selectedEvidence = await this.resolveSelectedEvidence(
+      companyId,
+      year,
+      standardCode,
+      normalized.evidenceVersionIds ?? [],
+      allowedTargetTypes,
+    );
 
     await this.dataSource.transaction(async (manager) => {
       const assessments = manager.getRepository(StandardAssessment);
@@ -190,9 +213,11 @@ export class ComplianceCycleService {
       });
       if (!assessment) throw new NotFoundException();
 
-      const changed =
-        assessment.selfAssessmentStatus !== normalized.selfAssessmentStatus ||
-        assessment.observation !== normalized.observation;
+      const changed = this.assessmentDecisionChanged(
+        assessment,
+        normalized,
+        selectedEvidence,
+      );
       if (!changed) return;
 
       await history.save(
@@ -208,12 +233,15 @@ export class ComplianceCycleService {
           newSelfAssessmentStatus: normalized.selfAssessmentStatus,
           previousObservation: assessment.observation,
           newObservation: normalized.observation ?? null,
+          previousSelectedEvidence: assessment.selectedEvidence ?? [],
+          newSelectedEvidence: selectedEvidence,
           changedBy: userId,
         }),
       );
 
       assessment.selfAssessmentStatus = normalized.selfAssessmentStatus;
       assessment.observation = normalized.observation ?? null;
+      assessment.selectedEvidence = selectedEvidence;
       assessment.reviewedBy =
         normalized.selfAssessmentStatus ===
         StandardSelfAssessmentStatus.NOT_EVALUATED
@@ -400,6 +428,8 @@ export class ComplianceCycleService {
             newSelfAssessmentStatus: assessment.selfAssessmentStatus,
             previousObservation: assessment.observation,
             newObservation: assessment.observation,
+            previousSelectedEvidence: assessment.selectedEvidence ?? [],
+            newSelectedEvidence: assessment.selectedEvidence ?? [],
             changedBy: userId,
           }),
         );
@@ -419,7 +449,7 @@ export class ComplianceCycleService {
     });
     if (!cycle) throw new NotFoundException();
 
-    const [versions, assessments] = await Promise.all([
+    const [versions, assessments, evidenceLinks] = await Promise.all([
       this.applicabilityRepository.find({
         where: { cycleId: cycle.id, companyId },
         order: { version: 'ASC' },
@@ -428,10 +458,15 @@ export class ComplianceCycleService {
         where: { cycleId: cycle.id, companyId },
         order: { standardCode: 'ASC' },
       }),
+      this.evidenceLinkRepository.find({
+        where: { companyId },
+        relations: { document: true },
+      }),
     ]);
     const currentApplicability = versions.at(-1);
     if (!currentApplicability) throw new NotFoundException();
 
+    const today = dateInColombia(new Date());
     return {
       id: cycle.id,
       year: cycle.year,
@@ -449,6 +484,22 @@ export class ComplianceCycleService {
         observation: assessment.observation,
         reviewed_at: assessment.reviewedAt,
         updated_at: assessment.updatedAt,
+        selected_evidence: (assessment.selectedEvidence ?? []).map(
+          (evidence) => ({
+            version_id: evidence.versionId,
+            document_id: evidence.documentId,
+            original_name: evidence.originalName,
+            version: evidence.version,
+            content_hash: evidence.contentHash,
+            classification: evidence.classification,
+          }),
+        ),
+        evidence_vigency: this.evidenceVigencyFor(
+          evidenceLinks,
+          assessment.standardCode,
+          cycle.year,
+          today,
+        ),
         responsibility: assessment.responsibleEmployeeId
           ? {
               primary: {
@@ -531,5 +582,106 @@ export class ComplianceCycleService {
 
   private employeeName(employee: Employee): string {
     return `${employee.firstName} ${employee.lastName}`.trim();
+  }
+
+  private evidenceVigencyFor(
+    links: EvidenceLink[],
+    standardCode: string,
+    year: number,
+    today: string,
+  ) {
+    const summary = summarizeEvidenceVigencies(
+      links
+        .filter(
+          (link) =>
+            link.standardCode === standardCode &&
+            link.document.validityYear === year &&
+            link.document.sensitivity !== EvidenceSensitivity.MEDICAL,
+        )
+        .map((link) => ({
+          documentId: link.documentId,
+          validUntil: link.document.validUntil ?? null,
+          reviewDueOn: link.document.reviewDueOn ?? null,
+          warningDays: link.document.warningDays ?? 30,
+        })),
+      today,
+    );
+    return {
+      overdue_count: summary.overdueCount,
+      due_soon_count: summary.dueSoonCount,
+      without_expiry_count: summary.withoutExpiryCount,
+      nearest_due_on: summary.nearestDueOn,
+    };
+  }
+
+  private async resolveSelectedEvidence(
+    companyId: string,
+    year: number,
+    standardCode: string,
+    versionIds: string[],
+    allowedTargetTypes: EvidenceTargetType[],
+  ): Promise<SelectedEvidenceSnapshot[]> {
+    if (versionIds.length === 0) return [];
+    const versions = await this.evidenceVersionRepository.find({
+      where: { id: In(versionIds) },
+      relations: { document: { links: true } },
+    });
+    const allowed = versions.filter(
+      (version) =>
+        version.document.companyId === companyId &&
+        version.document.validityYear === year &&
+        version.document.sensitivity !== EvidenceSensitivity.MEDICAL &&
+        version.document.links.some(
+          (link) =>
+            link.standardCode === standardCode &&
+            allowedTargetTypes.includes(link.targetType),
+        ),
+    );
+    if (allowed.length !== versionIds.length) {
+      throw new ValidationException([
+        {
+          field: 'evidence_version_ids',
+          message:
+            'Selecciona únicamente evidencias autorizadas de este estándar y vigencia.',
+        },
+      ]);
+    }
+    const byId = new Map(allowed.map((version) => [version.id, version]));
+    return versionIds.map((versionId) => {
+      const version = byId.get(versionId)!;
+      return {
+        versionId: version.id,
+        documentId: version.documentId,
+        originalName: version.originalName,
+        version: version.versionNumber,
+        contentHash: version.contentHash,
+        classification: version.document.classification,
+      };
+    });
+  }
+
+  private selectedEvidenceChanged(
+    current: SelectedEvidenceSnapshot[],
+    next: SelectedEvidenceSnapshot[],
+  ): boolean {
+    return (
+      current.map(({ versionId }) => versionId).join('|') !==
+      next.map(({ versionId }) => versionId).join('|')
+    );
+  }
+
+  private assessmentDecisionChanged(
+    assessment: StandardAssessment,
+    update: AssessmentUpdate,
+    selectedEvidence: SelectedEvidenceSnapshot[],
+  ): boolean {
+    return (
+      assessment.selfAssessmentStatus !== update.selfAssessmentStatus ||
+      assessment.observation !== update.observation ||
+      this.selectedEvidenceChanged(
+        assessment.selectedEvidence ?? [],
+        selectedEvidence,
+      )
+    );
   }
 }

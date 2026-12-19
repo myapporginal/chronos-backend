@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 import {
   StandardPreparationStatus,
+  SelectedEvidenceSnapshot,
   StandardSelfAssessmentStatus,
 } from '../types/compliance-cycle.types';
 import { ComplianceCycle } from './compliance-cycle.entity';
@@ -59,6 +60,20 @@ export class StandardAssessmentHistory {
 
   @Column({ name: 'new_observation', type: 'text', nullable: true })
   newObservation!: string | null;
+
+  @Column({
+    name: 'previous_selected_evidence',
+    type: 'jsonb',
+    default: () => "'[]'::jsonb",
+  })
+  previousSelectedEvidence!: SelectedEvidenceSnapshot[];
+
+  @Column({
+    name: 'new_selected_evidence',
+    type: 'jsonb',
+    default: () => "'[]'::jsonb",
+  })
+  newSelectedEvidence!: SelectedEvidenceSnapshot[];
 
   @Column({ name: 'changed_by', type: 'uuid' }) changedBy!: string;
 

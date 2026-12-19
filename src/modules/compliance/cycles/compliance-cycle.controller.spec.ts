@@ -49,6 +49,8 @@ describe('ComplianceCycleController', () => {
       request.user.sub,
       'ART9-02',
       dto,
+      expect.any(Date),
+      expect.arrayContaining(['standard', 'sst_policy_version']),
     );
   });
 

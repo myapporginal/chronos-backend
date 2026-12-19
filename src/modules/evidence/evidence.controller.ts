@@ -9,6 +9,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Request,
@@ -26,8 +27,12 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
-import { CreateStandardEvidenceDto } from './dtos/evidence.dto';
+import {
+  CreateStandardEvidenceDto,
+  UpdateEvidenceVigencyDto,
+} from './dtos/evidence.dto';
 import { EvidenceService } from './evidence.service';
+import { allowedEvidenceTargetTypes } from './services/evidence-access-policy';
 import { MAX_EVIDENCE_FILE_SIZE_BYTES } from './services/evidence-file-policy';
 import {
   EvidenceFile,
@@ -152,6 +157,35 @@ export class EvidenceController {
     };
   }
 
+  @Patch('documents/:documentId/vigency')
+  @RequirePermissions('save:compliance:own-company')
+  @ApiOperation({
+    summary:
+      'Configurar la vigencia o revisión administrativa de una evidencia',
+  })
+  async updateVigency(
+    @Param('documentId', new ParseUUIDPipe({ version: '4' }))
+    documentId: string,
+    @Body() dto: UpdateEvidenceVigencyDto,
+    @Request() request: RequestWithUser,
+  ) {
+    const data = await this.evidenceService.updateDocumentVigency({
+      companyId: this.requireTenant(request),
+      actorId: request.user.sub,
+      documentId,
+      allowedTargetTypes: this.allowedTargetTypes(request),
+      validFrom: dto.validFrom ?? null,
+      validUntil: dto.validUntil ?? null,
+      reviewDueOn: dto.reviewDueOn ?? null,
+      validitySource: dto.validitySource ?? null,
+      warningDays: dto.warningDays,
+    });
+    return {
+      detail: 'Vigencia de la evidencia actualizada correctamente.',
+      data: this.toVigencyResponse(data),
+    };
+  }
+
   @Get('versions/:versionId/download')
   @RequirePermissions('view:compliance:own-company')
   @ApiProduces('application/pdf', 'image/jpeg', 'image/png')
@@ -218,19 +252,7 @@ export class EvidenceController {
   }
 
   private allowedTargetTypes(request: RequestWithUser): EvidenceTargetType[] {
-    const allowed = [
-      EvidenceTargetType.STANDARD,
-      EvidenceTargetType.RESPONSIBLE_SST,
-      EvidenceTargetType.SOCIAL_SECURITY_PAYROLL,
-      EvidenceTargetType.ANNUAL_PLAN_ACTIVITY,
-    ];
-    if (request.user.scopes.includes('view:risk-assessment:own-company')) {
-      allowed.push(
-        EvidenceTargetType.RISK_MATRIX_ARL,
-        EvidenceTargetType.CONTROL_MEASURE,
-      );
-    }
-    return allowed;
+    return allowedEvidenceTargetTypes(request.user.scopes ?? []);
   }
 
   private toResponse(item: EvidenceVersionView) {
@@ -252,6 +274,33 @@ export class EvidenceController {
       uploaded_by: item.uploadedBy,
       uploaded_by_name: item.uploadedByName ?? null,
       uploaded_at: item.uploadedAt,
+      ...this.toVigencyResponse(item),
+    };
+  }
+
+  private toVigencyResponse(
+    item: Pick<
+      EvidenceVersionView,
+      | 'validFrom'
+      | 'validUntil'
+      | 'reviewDueOn'
+      | 'validitySource'
+      | 'warningDays'
+      | 'vigency'
+    >,
+  ) {
+    return {
+      valid_from: item.validFrom,
+      valid_until: item.validUntil,
+      review_due_on: item.reviewDueOn,
+      validity_source: item.validitySource,
+      warning_days: item.warningDays,
+      vigency: {
+        state: item.vigency.state,
+        kind: item.vigency.kind,
+        due_on: item.vigency.dueOn,
+        days_remaining: item.vigency.daysRemaining,
+      },
     };
   }
 }
