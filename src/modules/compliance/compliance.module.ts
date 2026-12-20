@@ -18,6 +18,7 @@ import { DesignationService } from './legal-representative/designation.service';
 import { ActivationTokenService } from './legal-representative/services/activation-token.service';
 import { DesignationSnapshotService } from './legal-representative/services/designation-snapshot.service';
 import { Employee } from '@modules/organization-structure/employees/employee.entity';
+import { Position } from '@modules/organization-structure/positions/position.entity';
 import { SocialSecurityPayrollController } from './social-security/social-security-payroll.controller';
 import { SocialSecurityPayrollService } from './social-security/social-security-payroll.service';
 import { HighRiskPensionPeriod } from './social-security/entities/high-risk-pension-period.entity';
@@ -178,6 +179,7 @@ import { ComplianceDashboardService } from './dashboard/compliance-dashboard.ser
       LegalRepresentativeActivation,
       DesignationAcceptance,
       Employee,
+      Position,
       Company,
       RiskAssessment,
       SstTraining,
