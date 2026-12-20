@@ -14,7 +14,7 @@ import { ApplicabilityService } from '@modules/organization-structure/companies/
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
-import { DataSource, In, IsNull, Repository } from 'typeorm';
+import { DataSource, In, IsNull, Not, Repository } from 'typeorm';
 import { ARTICLE_NINE_STANDARDS } from '../standards/article-nine-standards.catalog';
 import { UpdateStandardAssessmentDto } from './dtos/update-standard-assessment.dto';
 import { ComplianceApplicabilityVersion } from './entities/compliance-applicability-version.entity';
@@ -298,13 +298,14 @@ export class ComplianceCycleService {
         ...update.collaboratorEmployeeIds,
       ];
       const activePeople = await employees.find({
-        where: { id: In(requestedIds), isActive: true },
+        where: {
+          id: In(requestedIds),
+          isActive: true,
+          workCenter: { companyId },
+        },
         relations: { workCenter: true },
       });
-      const companyPeople = activePeople.filter(
-        (employee) => employee.workCenter.companyId === companyId,
-      );
-      if (companyPeople.length !== requestedIds.length) {
+      if (activePeople.length !== requestedIds.length) {
         throw new ValidationException([
           {
             field: 'primary_employee_id',
@@ -314,7 +315,7 @@ export class ComplianceCycleService {
       }
 
       const personById = new Map(
-        companyPeople.map((employee) => [employee.id, employee]),
+        activePeople.map((employee) => [employee.id, employee]),
       );
       const primary = personById.get(update.primaryEmployeeId)!;
       const collaborators = update.collaboratorEmployeeIds.map((employeeId) =>
@@ -409,13 +410,15 @@ export class ComplianceCycleService {
       const current = await assessments.find({
         where: { companyId, cycleId: cycle.id },
       });
+      const changedAssessments: StandardAssessment[] = [];
+      const historyEntries: StandardAssessmentHistory[] = [];
 
       for (const assessment of current) {
         const nextStatus = statuses.get(assessment.standardCode);
         if (!nextStatus || nextStatus === assessment.preparationStatus)
           continue;
 
-        await history.save(
+        historyEntries.push(
           history.create({
             id: randomUUID(),
             assessmentId: assessment.id,
@@ -436,7 +439,12 @@ export class ComplianceCycleService {
         assessment.preparationStatus = nextStatus;
         assessment.updatedBy = userId;
         assessment.version += 1;
-        await assessments.save(assessment);
+        changedAssessments.push(assessment);
+      }
+
+      if (historyEntries.length > 0) {
+        await history.save(historyEntries);
+        await assessments.save(changedAssessments);
       }
     });
 
@@ -459,7 +467,16 @@ export class ComplianceCycleService {
         order: { standardCode: 'ASC' },
       }),
       this.evidenceLinkRepository.find({
-        where: { companyId },
+        where: {
+          companyId,
+          standardCode: In(
+            ARTICLE_NINE_STANDARDS.map((standard) => standard.code),
+          ),
+          document: {
+            validityYear: year,
+            sensitivity: Not(EvidenceSensitivity.MEDICAL),
+          },
+        },
         relations: { document: true },
       }),
     ]);
@@ -624,7 +641,14 @@ export class ComplianceCycleService {
   ): Promise<SelectedEvidenceSnapshot[]> {
     if (versionIds.length === 0) return [];
     const versions = await this.evidenceVersionRepository.find({
-      where: { id: In(versionIds) },
+      where: {
+        id: In(versionIds),
+        document: {
+          companyId,
+          validityYear: year,
+          sensitivity: Not(EvidenceSensitivity.MEDICAL),
+        },
+      },
       relations: { document: { links: true } },
     });
     const allowed = versions.filter(

@@ -31,6 +31,7 @@ describe('ComplianceExportService', () => {
   let downloadVersion: jest.Mock;
   let companyFindOne: jest.Mock;
   let evidenceFind: jest.Mock;
+  let auditSave: jest.Mock;
   let service: ComplianceExportService;
 
   beforeEach(() => {
@@ -99,9 +100,10 @@ describe('ComplianceExportService', () => {
     const companyRepository = { findOne: companyFindOne };
     evidenceFind = jest.fn(async () => evidenceVersions);
     const evidenceVersionRepository = { find: evidenceFind };
+    auditSave = jest.fn(async (value) => value);
     const auditRepository = {
       create: jest.fn((value) => Object.assign(new AuditEvent(), value)),
-      save: jest.fn(async (value) => value),
+      save: auditSave,
     };
     downloadVersion = jest.fn(async () => ({
       evidence: { id: versionId },
@@ -209,6 +211,25 @@ describe('ComplianceExportService', () => {
     expect(downloadVersion).toHaveBeenCalledWith(companyId, actorId, versionId);
     expect(evidenceFind).toHaveBeenCalledWith(
       expect.objectContaining({ relations: { document: { links: true } } }),
+    );
+    const evidenceQuery = evidenceFind.mock.calls[0][0] as {
+      where: { document: { companyId: string; validityYear: number } };
+    };
+    expect(evidenceQuery.where.document).toEqual(
+      expect.objectContaining({ companyId, validityYear: 2026 }),
+    );
+    expect(auditSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        companyId,
+        actorId,
+        action: 'compliance.evidence_archive.exported',
+        safeSummary: expect.objectContaining({
+          year: 2026,
+          article: 9,
+          format: 'zip',
+          evidence_count: 1,
+        }),
+      }),
     );
   });
 

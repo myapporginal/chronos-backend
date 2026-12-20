@@ -8,7 +8,7 @@ import {
   EvidenceSensitivity,
   EvidenceTargetType,
 } from '@modules/evidence/types/evidence.types';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, Not, Repository } from 'typeorm';
 import { ComplianceCycleService } from './compliance-cycle.service';
 import { ComplianceApplicabilityVersion } from './entities/compliance-applicability-version.entity';
 import { ComplianceCycle } from './entities/compliance-cycle.entity';
@@ -37,6 +37,10 @@ describe('ComplianceCycleService', () => {
   let evidenceVersions: EvidenceVersion[];
   let evidenceLinks: EvidenceLink[];
   let employees: Employee[];
+  let assessmentSave: jest.Mock;
+  let historySave: jest.Mock;
+  let evidenceVersionFind: jest.Mock;
+  let evidenceLinkFind: jest.Mock;
   let employeeFind: jest.Mock;
   let service: ComplianceCycleService;
 
@@ -150,6 +154,18 @@ describe('ComplianceCycleService', () => {
         return entity;
       }),
     };
+    assessmentSave = jest.fn(async (value) => {
+      const values = Array.isArray(value) ? value : [value];
+      for (const item of values) {
+        const entity = stamp(item as StandardAssessment);
+        const index = assessments.findIndex(
+          (assessment) => assessment.id === entity.id,
+        );
+        if (index >= 0) assessments[index] = entity;
+        else assessments.push(entity);
+      }
+      return value;
+    });
     const assessmentRepository = {
       findOne: jest.fn(async ({ where }) =>
         assessments.find(
@@ -160,27 +176,18 @@ describe('ComplianceCycleService', () => {
       create: jest.fn((value) =>
         Object.assign(new StandardAssessment(), value),
       ),
-      save: jest.fn(async (value) => {
-        const values = Array.isArray(value) ? value : [value];
-        for (const item of values) {
-          const entity = stamp(item as StandardAssessment);
-          const index = assessments.findIndex(
-            (assessment) => assessment.id === entity.id,
-          );
-          if (index >= 0) assessments[index] = entity;
-          else assessments.push(entity);
-        }
-        return value;
-      }),
+      save: assessmentSave,
     };
+    historySave = jest.fn(async (value) => {
+      const values = Array.isArray(value) ? value : [value];
+      history.push(...(values as StandardAssessmentHistory[]));
+      return value;
+    });
     const historyRepository = {
       create: jest.fn((value) =>
         Object.assign(new StandardAssessmentHistory(), value),
       ),
-      save: jest.fn(async (value) => {
-        history.push(value as StandardAssessmentHistory);
-        return value;
-      }),
+      save: historySave,
     };
     const responsibilityHistoryRepository = {
       create: jest.fn((value) =>
@@ -191,16 +198,18 @@ describe('ComplianceCycleService', () => {
         return value;
       }),
     };
+    evidenceVersionFind = jest.fn(async ({ where }) => {
+      const requestedIds = where.id?._value as string[] | undefined;
+      return evidenceVersions.filter((version) =>
+        requestedIds?.includes(version.id),
+      );
+    });
     const evidenceVersionRepository = {
-      find: jest.fn(async ({ where }) => {
-        const requestedIds = where.id?._value as string[] | undefined;
-        return evidenceVersions.filter((version) =>
-          requestedIds?.includes(version.id),
-        );
-      }),
+      find: evidenceVersionFind,
     };
+    evidenceLinkFind = jest.fn(async () => evidenceLinks);
     const evidenceLinkRepository = {
-      find: jest.fn(async () => evidenceLinks),
+      find: evidenceLinkFind,
     };
     employeeFind = jest.fn(async ({ where }) => {
       const requestedIds = where.id?._value as string[] | undefined;
@@ -356,6 +365,9 @@ describe('ComplianceCycleService', () => {
       assessments.find((item) => item.standardCode === 'ART9-07')
         ?.selectedEvidence,
     );
+    expect(evidenceVersionFind).toHaveBeenCalledWith(
+      expect.objectContaining({ relations: { document: { links: true } } }),
+    );
   });
 
   it('rejects evidence that is not linked to the assessed standard', async () => {
@@ -381,6 +393,8 @@ describe('ComplianceCycleService', () => {
       new Date('2026-03-10T14:00:00.000Z'),
     );
 
+    assessmentSave.mockClear();
+    historySave.mockClear();
     const result = await service.synchronizePreparation(
       company.id,
       userId,
@@ -402,6 +416,65 @@ describe('ComplianceCycleService', () => {
     expect(history[0].newSelfAssessmentStatus).toBe(
       StandardSelfAssessmentStatus.NOT_EVALUATED,
     );
+    expect(historySave).toHaveBeenCalledTimes(1);
+    expect(assessmentSave).toHaveBeenCalledTimes(1);
+    expect(historySave.mock.calls[0][0]).toHaveLength(2);
+    expect(assessmentSave.mock.calls[0][0]).toHaveLength(2);
+
+    historySave.mockClear();
+    assessmentSave.mockClear();
+    await service.synchronizePreparation(
+      company.id,
+      userId,
+      2026,
+      new Map([
+        ['ART9-01', StandardPreparationStatus.READY_FOR_REVIEW],
+        ['ART9-02', StandardPreparationStatus.IN_PROGRESS],
+      ]),
+    );
+
+    expect(historySave).not.toHaveBeenCalled();
+    expect(assessmentSave).not.toHaveBeenCalled();
+
+    await service.synchronizePreparation(
+      company.id,
+      userId,
+      2026,
+      new Map([
+        ['ART9-01', StandardPreparationStatus.IN_PROGRESS],
+        ['ART9-02', StandardPreparationStatus.IN_PROGRESS],
+      ]),
+    );
+
+    expect(historySave).toHaveBeenCalledWith([
+      expect.any(StandardAssessmentHistory),
+    ]);
+    expect(assessmentSave).toHaveBeenCalledWith([
+      expect.any(StandardAssessment),
+    ]);
+  });
+
+  it('scopes evidence reads to the tenant, year and non-medical documents', async () => {
+    await service.synchronizeCurrent(
+      company.id,
+      userId,
+      new Date('2026-03-10T14:00:00.000Z'),
+    );
+
+    const evidenceQuery = evidenceLinkFind.mock.calls.at(-1)?.[0] as {
+      where: {
+        companyId: string;
+        document: { validityYear: number; sensitivity: unknown };
+      };
+      relations: { document: boolean };
+    };
+
+    expect(evidenceQuery.where.companyId).toBe(company.id);
+    expect(evidenceQuery.where.document.validityYear).toBe(2026);
+    expect(evidenceQuery.where.document.sensitivity).toEqual(
+      Not(EvidenceSensitivity.MEDICAL),
+    );
+    expect(evidenceQuery.relations).toEqual({ document: true });
   });
 
   it('assigns one active principal, optional collaborators and preserves change history', async () => {
@@ -445,7 +518,12 @@ describe('ComplianceCycleService', () => {
       assessments.find((item) => item.standardCode === 'ART9-03')?.version,
     ).toBe(2);
     expect(employeeFind).toHaveBeenCalledWith(
-      expect.objectContaining({ relations: { workCenter: true } }),
+      expect.objectContaining({
+        where: expect.objectContaining({
+          workCenter: { companyId: company.id },
+        }),
+        relations: { workCenter: true },
+      }),
     );
 
     await service.updateResponsibility(

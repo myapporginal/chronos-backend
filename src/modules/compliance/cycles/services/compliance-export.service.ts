@@ -14,7 +14,7 @@ import archiver from 'archiver';
 import { randomUUID } from 'node:crypto';
 import { PassThrough, Readable } from 'node:stream';
 import PDFDocument from 'pdfkit';
-import { In, IsNull, Repository } from 'typeorm';
+import { In, IsNull, Not, Repository } from 'typeorm';
 import { ARTICLE_NINE_STANDARDS } from '../../standards/article-nine-standards.catalog';
 import { ComplianceApplicabilityVersion } from '../entities/compliance-applicability-version.entity';
 import { ComplianceCycle } from '../entities/compliance-cycle.entity';
@@ -173,7 +173,14 @@ export class ComplianceExportService {
       ...new Set(requested.map(({ snapshot }) => snapshot.versionId)),
     ];
     const versions = await this.evidenceVersionRepository.find({
-      where: { id: In(ids) },
+      where: {
+        id: In(ids),
+        document: {
+          companyId,
+          validityYear: year,
+          sensitivity: Not(EvidenceSensitivity.MEDICAL),
+        },
+      },
       relations: { document: { links: true } },
     });
     const byId = new Map(versions.map((version) => [version.id, version]));
