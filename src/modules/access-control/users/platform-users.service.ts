@@ -132,6 +132,15 @@ export class PlatformUsersService {
         },
       ]);
     }
+    if (!companyId && role.id !== RoleEnum.SUPER_ADMIN) {
+      throw new ValidationException([
+        {
+          field: 'company_id',
+          message:
+            'Las cuentas sin empresa solo pueden usar el rol de superadministrador de plataforma.',
+        },
+      ]);
+    }
 
     if (actorId === id) {
       const preservesPlatformAccess =

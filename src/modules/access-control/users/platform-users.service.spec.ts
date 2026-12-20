@@ -109,6 +109,37 @@ describe('PlatformUsersService', () => {
     ).rejects.toMatchObject({ status: 422 });
   });
 
+  it('does not assign a tenant role to an account without a company', async () => {
+    const id = 'c2c73021-e45e-4997-88ce-a9432c387d72';
+    userRepository.findOne.mockResolvedValue({ id, password: 'hash' });
+    userRepository.createQueryBuilder.mockReturnValue({
+      withDeleted: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValue(null),
+    });
+    roleRepository.findOne.mockResolvedValue({
+      id: RoleEnum.ADMIN,
+      companyId: null,
+      isActive: true,
+    });
+
+    await expect(
+      service.save(
+        id,
+        {
+          email: 'admin-sin-empresa@chronos.test',
+          first_name: 'Admin',
+          last_name: 'Sin empresa',
+          company_id: null,
+          role_id: RoleEnum.ADMIN,
+          is_active: true,
+        },
+        'another-user',
+      ),
+    ).rejects.toMatchObject({ status: 422 });
+  });
+
   it('does not allow the actor to delete their own account', async () => {
     await expect(
       service.delete('same-user', 'same-user'),

@@ -10,6 +10,7 @@ import { Permission } from '../permissions/permission.entity';
 import { RolePermission } from '../role-permissions/role-permission.entity';
 import { Role, RoleEnum } from './role.entity';
 import { SaveRoleDto } from './dtos/save-role.dto';
+import { isSystemRole } from './system-role.catalog';
 
 export interface PermissionResponse {
   id: string;
@@ -66,7 +67,7 @@ export class RolesService {
       order: { name: 'ASC' },
     });
     return roles.map((role) =>
-      this.toRoleResponse(role, role.id !== RoleEnum.SUPER_ADMIN),
+      this.toRoleResponse(role, !isSystemRole(role.id)),
     );
   }
 
@@ -83,14 +84,6 @@ export class RolesService {
         'permission',
         'permission.is_active = true',
       )
-      .leftJoin(
-        'role.users',
-        'tenantUser',
-        'tenantUser.company_id = :tenantId',
-        {
-          tenantId,
-        },
-      )
       .loadRelationCountAndMap(
         'role.userCount',
         'role.users',
@@ -102,7 +95,10 @@ export class RolesService {
         new Brackets((query) => {
           query
             .where('role.company_id = :tenantId', { tenantId })
-            .orWhere('tenantUser.id IS NOT NULL');
+            .orWhere(
+              '(role.company_id IS NULL AND role.id != :superAdminRoleId)',
+              { superAdminRoleId: RoleEnum.SUPER_ADMIN },
+            );
         }),
       )
       .andWhere('role.is_active = true')
@@ -190,7 +186,7 @@ export class RolesService {
 
   async saveGlobal(id: string, dto: SaveRoleDto): Promise<RoleResponse> {
     const existing = await this.roleRepository.findOne({ where: { id } });
-    if (existing?.companyId || existing?.id === RoleEnum.SUPER_ADMIN) {
+    if (existing?.companyId || (existing && isSystemRole(existing.id))) {
       throw new ForbiddenException(
         'Este rol no se puede administrar desde la configuración global.',
       );
@@ -269,8 +265,10 @@ export class RolesService {
   }
 
   async deleteGlobal(id: string): Promise<void> {
-    if (id === RoleEnum.SUPER_ADMIN) {
-      throw new ForbiddenException('El rol Super Admin está protegido.');
+    if (isSystemRole(id)) {
+      throw new ForbiddenException(
+        'Los roles base del sistema están protegidos.',
+      );
     }
     const role = await this.roleRepository.findOne({
       where: { id, companyId: IsNull() },
@@ -303,7 +301,7 @@ export class RolesService {
       relations: { rolePermissions: { permission: true }, users: true },
     });
     if (!role) throw new NotFoundException();
-    return this.toRoleResponse(role, true);
+    return this.toRoleResponse(role, !isSystemRole(role.id));
   }
 
   private toRoleResponse(

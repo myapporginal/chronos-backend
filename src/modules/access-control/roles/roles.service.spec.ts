@@ -49,4 +49,19 @@ describe('RolesService', () => {
     ).rejects.toMatchObject({ status: 403 });
     expect(dataSource.transaction).not.toHaveBeenCalled();
   });
+
+  it('keeps every system role protected from global edits', async () => {
+    roleRepository.findOne.mockResolvedValue({
+      id: RoleEnum.RESPONSIBLE_SST,
+      companyId: null,
+    });
+
+    await expect(
+      service.saveGlobal(RoleEnum.RESPONSIBLE_SST, {
+        name: 'Responsable SG-SST alterado',
+        permission_ids: [],
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+  });
 });
