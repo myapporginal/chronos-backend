@@ -1,6 +1,10 @@
 import type { RequestWithUser } from '@common/guards/tenant-permissions.guard';
+import { NotFoundException } from '@common/exceptions/not-found.exception';
+import type { Response } from 'express';
+import { Readable, Writable } from 'node:stream';
 import { ComplianceCycleController } from './compliance-cycle.controller';
 import { ComplianceCycleService } from './compliance-cycle.service';
+import { ComplianceExportService } from './services/compliance-export.service';
 import {
   StandardPreparationStatus,
   StandardSelfAssessmentStatus,
@@ -13,8 +17,13 @@ describe('ComplianceCycleController', () => {
     updateAssessment: jest.fn(),
     updateResponsibility: jest.fn(),
   };
+  const exportService = {
+    reviewPdf: jest.fn(),
+    evidenceZip: jest.fn(),
+  };
   const controller = new ComplianceCycleController(
     service as unknown as ComplianceCycleService,
+    exportService as unknown as ComplianceExportService,
   );
   const request = {
     tenantId: '9baef0cb-d95f-4a8b-a869-a2110f8797a9',
@@ -80,4 +89,55 @@ describe('ComplianceCycleController', () => {
       request.tenantId,
     );
   });
+
+  it('exports the review PDF with private download headers', async () => {
+    const stream = Readable.from(['pdf']);
+    exportService.reviewPdf.mockResolvedValue({
+      fileName: 'revision-articulo-9-2026.pdf',
+      mimeType: 'application/pdf',
+      stream,
+    });
+    const response = writableResponse();
+
+    await controller.exportFile('review.pdf', 2026, request, response.value);
+
+    expect(exportService.reviewPdf).toHaveBeenCalledWith(
+      request.tenantId,
+      request.user.sub,
+      2026,
+      expect.arrayContaining(['standard', 'sst_policy_version']),
+    );
+    expect(response.headers['Content-Type']).toBe('application/pdf');
+    expect(response.headers['Cache-Control']).toBe('private, no-store');
+    expect(response.content()).toBe('pdf');
+  });
+
+  it('rejects export file names outside the explicit contract', () => {
+    const response = writableResponse();
+
+    expect(() =>
+      controller.exportFile('all.zip', 2026, request, response.value),
+    ).toThrow(NotFoundException);
+    expect(exportService.evidenceZip).not.toHaveBeenCalled();
+  });
 });
+
+function writableResponse() {
+  const chunks: Buffer[] = [];
+  const headers: Record<string, string> = {};
+  const value = new Writable({
+    write(chunk, _encoding, callback) {
+      chunks.push(Buffer.from(chunk));
+      callback();
+    },
+  }) as unknown as Response;
+  value.setHeader = ((name: string, content: string) => {
+    headers[name] = content;
+    return value;
+  }) as Response['setHeader'];
+  return {
+    value,
+    headers,
+    content: () => Buffer.concat(chunks).toString('utf8'),
+  };
+}

@@ -1,25 +1,80 @@
 import { RequirePermissions } from '@common/decorators/require-permissions.decorator';
+import { NotFoundException } from '@common/exceptions/not-found.exception';
 import { UnauthorizedException } from '@common/exceptions/unauthorized.exception';
 import type { RequestWithUser } from '@common/guards/tenant-permissions.guard';
 import type { ServicePayload } from '@common/interfaces/api-response.interface';
-import { Body, Controller, Get, Param, Put, Request } from '@nestjs/common';
+import { allowedEvidenceTargetTypes } from '@modules/evidence/services/evidence-access-policy';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Put,
+  Request,
+  Res,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOkResponse,
   ApiOperation,
+  ApiProduces,
   ApiTags,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
+import { pipeline } from 'node:stream/promises';
 import { ComplianceCycleService } from './compliance-cycle.service';
 import { ComplianceCycleApiResponseDto } from './dtos/compliance-cycle-response.dto';
 import { UpdateStandardAssessmentDto } from './dtos/update-standard-assessment.dto';
 import { UpdateStandardResponsibilityDto } from './dtos/update-standard-responsibility.dto';
-import { allowedEvidenceTargetTypes } from '@modules/evidence/services/evidence-access-policy';
+import { ComplianceExportService } from './services/compliance-export.service';
+import type { ComplianceExportFile } from './services/compliance-export.service';
 
 @Controller({ path: 'compliance/cycles', version: '1' })
 @ApiTags('Cumplimiento - Ciclos y autoevaluación')
 @ApiBearerAuth()
 export class ComplianceCycleController {
-  constructor(private readonly service: ComplianceCycleService) {}
+  constructor(
+    private readonly service: ComplianceCycleService,
+    private readonly exportService: ComplianceExportService,
+  ) {}
+
+  @Get(':year/exports/:fileName')
+  @RequirePermissions('view:compliance:own-company')
+  @ApiOperation({
+    summary: 'Exportar la revisión en PDF o sus evidencias exactas en ZIP',
+  })
+  @ApiProduces('application/pdf', 'application/zip')
+  exportFile(
+    @Param('fileName') fileName: string,
+    @Param('year', ParseIntPipe) year: number,
+    @Request() req: RequestWithUser,
+    @Res() response: Response,
+  ): Promise<void> {
+    const format = EXPORT_FORMATS[fileName];
+    if (!format) throw new NotFoundException();
+    return this.exportCycleFile(format, year, req, response);
+  }
+
+  private async exportCycleFile(
+    format: 'pdf' | 'zip',
+    year: number,
+    req: RequestWithUser,
+    response: Response,
+  ): Promise<void> {
+    if (!req.tenantId) throw new UnauthorizedException();
+    const args = [
+      req.tenantId,
+      req.user.sub,
+      year,
+      allowedEvidenceTargetTypes(requestScopes(req)),
+    ] as const;
+    const file =
+      format === 'pdf'
+        ? await this.exportService.reviewPdf(...args)
+        : await this.exportService.evidenceZip(...args);
+    await this.sendFile(response, file);
+  }
 
   @Put('current')
   @RequirePermissions('view:compliance:own-company')
@@ -71,7 +126,7 @@ export class ComplianceCycleController {
         standardCode.toUpperCase(),
         dto,
         new Date(),
-        allowedEvidenceTargetTypes(req.user.scopes ?? []),
+        allowedEvidenceTargetTypes(requestScopes(req)),
       ),
     };
   }
@@ -99,4 +154,27 @@ export class ComplianceCycleController {
       ),
     };
   }
+
+  private async sendFile(
+    response: Response,
+    file: ComplianceExportFile,
+  ): Promise<void> {
+    response.setHeader('Content-Type', file.mimeType);
+    response.setHeader(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
+    );
+    response.setHeader('Cache-Control', 'private, no-store');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    await pipeline(file.stream, response);
+  }
+}
+
+const EXPORT_FORMATS: Readonly<Record<string, 'pdf' | 'zip'>> = {
+  'review.pdf': 'pdf',
+  'evidence.zip': 'zip',
+};
+
+function requestScopes(req: RequestWithUser): string[] {
+  return Array.isArray(req.user.scopes) ? req.user.scopes : [];
 }

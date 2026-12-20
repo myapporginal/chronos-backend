@@ -1,9 +1,8 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Company } from '@modules/organization-structure/companies/companies.entity';
+import { EvidenceModule } from '@modules/evidence/evidence.module';
 import { Employee } from '@modules/organization-structure/employees/employee.entity';
-import { EvidenceLink } from '@modules/evidence/entities/evidence-link.entity';
-import { EvidenceVersion } from '@modules/evidence/entities/evidence-version.entity';
 import { ApplicabilityService } from '@modules/organization-structure/companies/services/applicability.service';
 import { ComplianceCycleController } from './compliance-cycle.controller';
 import { ComplianceCycleService } from './compliance-cycle.service';
@@ -13,9 +12,11 @@ import { StandardAssessmentHistory } from './entities/standard-assessment-histor
 import { StandardAssessment } from './entities/standard-assessment.entity';
 import { StandardResponsibilityHistory } from './entities/standard-responsibility-history.entity';
 import { SharedStandardContextService } from './services/shared-standard-context.service';
+import { ComplianceExportService } from './services/compliance-export.service';
 
 @Module({
   imports: [
+    EvidenceModule,
     TypeOrmModule.forFeature([
       Company,
       ComplianceCycle,
@@ -24,14 +25,13 @@ import { SharedStandardContextService } from './services/shared-standard-context
       StandardAssessmentHistory,
       StandardResponsibilityHistory,
       Employee,
-      EvidenceVersion,
-      EvidenceLink,
     ]),
   ],
   controllers: [ComplianceCycleController],
   providers: [
     ApplicabilityService,
     ComplianceCycleService,
+    ComplianceExportService,
     SharedStandardContextService,
   ],
   exports: [ComplianceCycleService, SharedStandardContextService],
