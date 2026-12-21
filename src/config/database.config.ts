@@ -37,10 +37,10 @@ export class DatabaseConfigService extends ConfigService {
 
       autoLoadEntities: isCli ? false : true,
 
-      // CLI migration runs need to glob the source TS files directly.
-      entities: [isCli ? 'src/**/*.entity.ts' : ''],
+      // Local CLI commands run TypeScript; the production image runs compiled JS.
+      entities: isCli ? ['src/**/*.entity.ts'] : [],
 
-      migrations: [isCli ? 'migrations/*.ts' : 'dist/migrations/*.ts'],
+      migrations: [isCli ? 'migrations/*.ts' : 'dist/migrations/*.js'],
 
       logging: !this.isProduction(),
     };

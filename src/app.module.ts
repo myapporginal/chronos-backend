@@ -10,6 +10,7 @@ import { RequestContextService } from '@common/utils/services/request-context.se
 import { RequestContextMiddleware } from '@common/middlewares/request-context.middleware';
 import { RiskManagementModule } from './modules/risk-management/risk-management.module';
 import { ComplianceModule } from './modules/compliance/compliance.module';
+import { HealthController } from '@common/health.controller';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { ComplianceModule } from './modules/compliance/compliance.module';
     RiskManagementModule,
     ComplianceModule,
   ],
+  controllers: [HealthController],
   providers: [IsUniqueConstraint, RequestContextService],
 })
 export class AppModule {
