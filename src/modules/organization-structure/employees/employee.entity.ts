@@ -1,5 +1,12 @@
 import { DocumentType } from '@modules/access-control/common/utils/enums';
-import { Column, JoinColumn, ManyToOne, Entity, OneToOne } from 'typeorm';
+import {
+  Column,
+  JoinColumn,
+  ManyToOne,
+  Entity,
+  OneToOne,
+  Index,
+} from 'typeorm';
 import { Position } from '../positions/position.entity';
 import { BaseEntity } from '@common/utils/entities/base.entity';
 import { WorkCenter } from '../work-centers/work-center.entity';
@@ -13,7 +20,19 @@ import {
 import { EmployeeEducationLevel, ReportedSex } from './employee-demographics';
 
 @Entity('employees')
+@Index('uq_employees_company_document', { synchronize: false })
+@Index('idx_employees_company_active', { synchronize: false })
 export class Employee extends BaseEntity {
+  // Derived from the work center and protected by the database write trigger.
+  @Column({
+    name: 'company_id',
+    type: 'uuid',
+    select: false,
+    insert: false,
+    update: false,
+  })
+  companyId!: string;
+
   @Column({ name: 'work_center_id', type: 'uuid' })
   @Expose({ name: 'work_center_id' })
   workCenterId!: string;

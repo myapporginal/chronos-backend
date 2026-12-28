@@ -1,5 +1,12 @@
 import { BaseEntity } from '@common/utils/entities/base.entity';
-import { Column, Entity, JoinColumn, ManyToOne, OneToMany } from 'typeorm';
+import {
+  Column,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  OneToMany,
+  Index,
+} from 'typeorm';
 import { WorkArea } from '../work-areas/work-area.entity';
 import { Position } from '../positions/position.entity';
 import { Expose } from 'class-transformer';
@@ -7,6 +14,7 @@ import { Company } from '../companies/companies.entity';
 import { Employee } from '../employees/employee.entity';
 
 @Entity('work_centers')
+@Index('uq_work_centers_company_name', { synchronize: false })
 export class WorkCenter extends BaseEntity {
   @Column({ name: 'company_id', type: 'uuid' })
   @Expose({ name: 'company_id' })

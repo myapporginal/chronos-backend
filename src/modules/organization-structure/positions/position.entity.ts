@@ -1,11 +1,19 @@
 import { BaseEntity } from '@common/utils/entities/base.entity';
-import { Column, Entity, JoinColumn, ManyToOne, OneToMany } from 'typeorm';
+import {
+  Column,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  OneToMany,
+  Index,
+} from 'typeorm';
 import { WorkCenter } from '../work-centers/work-center.entity';
 import { Employee } from '../employees/employee.entity';
 import { RiskAssessment } from '@modules/risk-management/risk-assessment/risk-assessment.entity';
 import { Expose } from 'class-transformer';
 
 @Entity('positions')
+@Index('uq_positions_center_name', { synchronize: false })
 export class Position extends BaseEntity {
   @Column({ name: 'work_center_id' })
   @Expose({ name: 'work_center_id' })
