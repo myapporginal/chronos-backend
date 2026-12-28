@@ -21,6 +21,11 @@ export interface PermissionDefinition {
 
 export const PERMISSION_CATALOG = [
   {
+    id: 'c38f718c-b146-4bad-a6b4-41fcb2cb9001',
+    name: 'import:employees:own-company',
+    description: 'Importar empleados de la empresa',
+  },
+  {
     id: 'a6675003-70bf-43d1-892e-f6862c60afcc',
     name: 'show:users:global',
     description: 'Ver usuarios de toda la aplicación',
@@ -272,6 +277,7 @@ export const SYSTEM_ROLES = [
       ...COMPANY_READ,
       'save:companies',
       ...COMPANY_STRUCTURE_WRITE,
+      'import:employees:own-company',
       ...RISK_READ,
       'save:hazards:own-company',
       'save:risk-assessment:own-company',

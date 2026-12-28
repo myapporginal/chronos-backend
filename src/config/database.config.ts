@@ -42,7 +42,8 @@ export class DatabaseConfigService extends ConfigService {
 
       migrations: [isCli ? 'migrations/*.ts' : 'dist/migrations/*.js'],
 
-      logging: !this.isProduction(),
+      // SQL parameters can contain personal employee data, including import rows.
+      logging: false,
     };
   }
 }
